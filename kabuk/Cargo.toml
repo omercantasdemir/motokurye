@@ -1,0 +1,19 @@
+[package]
+name = "oyun"
+version = "0.1.0"
+edition = "2021"
+
+# Tiny Windows shell: one exe that shows an embedded web game through WebView2.
+[dependencies]
+tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
+wry = { version = "0.58", default-features = false, features = ["os-webview"] }
+
+[patch.crates-io]
+webview2-com-sys = { path = "wv2sys" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
