@@ -6,7 +6,7 @@ const $ = (q, el = document) => el.querySelector(q);
 const tl = (n) => Math.round(n).toLocaleString('tr-TR') + ' ₺';
 const stars = (n) => '<i class="on">' + '★'.repeat(n) + '</i><i>' + '★'.repeat(5 - n) + '</i>';
 const KIND = { sicak: ['Sıcak', 'Soğumadan yetiştir'], kirilgan: ['Kırılgan', 'Sarsma, düşme'], acil: ['Acil', 'Süre kısa'], normal: ['Normal', 'Özel bir derdi yok'] };
-const FALL = { arkadan: 'Arkadan bindirdin', kafa: 'Kafa kafaya!', duvar: 'Duvara sıyırdın', bariyer: 'Bariyere girdin', yan: 'Yandan çarptı' };
+const FALL = { arkadan: 'Arkadan bindirdin', kafa: 'Kafa kafaya!', yan: 'Yandan çarptı' };
 const UP = ['Bir şeyim yok abi', 'Paket sağlam mı?', 'Kask iyi ki varmış', 'Kalktım, devam'];
 
 export class UI {

@@ -7,13 +7,13 @@ export const UPGRADES = {
   amortisor: { ad: 'Amortisör', ne: 'Çukur ve kasis paketi daha az sallar', fiyat: [300, 650, 1200] },
   canta: { ad: 'Termal çanta', ne: 'Yemek daha geç soğur', fiyat: [280, 600, 1100] },
 };
-export const VMAX = [82, 92, 102, 112, 124];
+export const VMAX = [70, 75, 81, 87, 94];
 
 // how each bike rides; k = share of the damage it takes, sar = how much it rattles the package, w = half width
 export const BIKES = {
-  duldul: { ad: 'Düldül', alt: 'Siyah AZ50. Çevik, dar aradan geçer.', v: 1, a: 1, agil: 1.08, k: 1, sar: 1, w: 0.34, renk: 'siyah' },
-  cg: { ad: 'Beyaz CG', alt: 'Yavaş, titrek, kırılmaz.', v: 0.88, a: 0.95, agil: 0.96, k: 0.18, sar: 1.45, w: 0.37, renk: 'beyaz' },
-  pilder: { ad: 'Sarı Pilder', alt: 'En hızlısı. Geniş, ağır döner.', v: 1.17, a: 1.2, agil: 0.86, k: 1, sar: 0.9, w: 0.47, renk: 'sari' },
+  duldul: { ad: 'Düldül', alt: 'Siyah AZ50. 70 yapar, dar aradan geçer.', v: 1, a: 1, agil: 1.08, k: 1, sar: 1, w: 0.34, renk: 'siyah' },
+  cg: { ad: 'Beyaz CG', alt: 'Titrek ama kırılmaz.', v: 1.16, a: 1.2, agil: 0.96, k: 0.18, sar: 1.45, w: 0.37, renk: 'beyaz' },
+  pilder: { ad: 'Sarı Pilder', alt: 'En hızlısı. Geniş, ağır döner.', v: 1.42, a: 1.55, agil: 0.86, k: 1, sar: 0.9, w: 0.47, renk: 'sari' },
 };
 
 // kind: sicak = cools down, kirilgan = hates bumps, acil = short on time, normal

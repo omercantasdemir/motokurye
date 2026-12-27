@@ -1,7 +1,7 @@
 import { Route } from '../src/route.js';
 import { Ride, lightState } from '../src/sim.js';
 import { offers } from '../src/data.js';
-const types={};for(const [k,L,W,n,x] of [['taksi',4.2,1.76,5],['beyaz',4.2,1.76,5],['gri',3.9,1.76,3],['kirmizi',3.8,1.76,2],['lacivert',4.2,1.76,2],['siyah',4.6,1.82,2],['toros',4.1,1.65,2],['dolmus',5.8,2.05,4,{stops:1}],['kamyonet',5.6,2.05,2],['otobus',11,2.5,1.4,{wide:1}]]) types[k]={L,W,n,...(x||{})};
+const types={};for(const [k,L,W,n,x] of [['taksi',4.3,1.8,5],['sedan',4.35,1.8,5],['hatch',3.9,1.75,4],['kirmizi',3.8,1.76,2],['lacivert',4.2,1.76,2],['siyah',4.6,1.82,2],['toros',4.1,1.65,2],['dolmus',5.8,2.05,4,{stops:1}],['kamyonet',5.6,2.05,2],['otobus',11,2.5,1.4,{wide:1}]]) types[k]={L,W,n,...(x||{})};
 export function bot(R){const p=R.p,rt=R.rt;const h=rt.at(rt.half,p.s);const togo=rt.goal-p.s;
  const med=rt.zone(p.s).z.med;const lo=(med>0.3?1.0:0.5),hi=h-0.6;let best=null;
  const near=togo<55;

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { City } from './city.js';
 import { Route, ZONES } from './route.js';
 import { Ride, lightState } from './sim.js';
-import { vehicles, bike, bikeBody, riderBody, BIKE, RENK } from './models.js';
+import { vehicles, bike, parkedCG, rakip, RENK } from './models.js';
+import { IMG, tex, yukle } from './kaplama.js';
 import { glowTex, skyline } from './atlas.js';
 import { clamp, damp, lerp, lambert, merge, box } from './util.js';
 import { Audio } from './audio.js';
@@ -37,11 +38,10 @@ class Game {
     this.backdrop();
     this.city = new City(); this.scene.add(this.city.group);
     this.V = vehicles();
-    this.carMat = lambert({ side: THREE.FrontSide }); this.liteMat = new THREE.MeshBasicMaterial({ vertexColors: true }); this.brakeMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+    this.carMat = new THREE.MeshLambertMaterial({ map: tex(IMG.arac) }); this.oldMat = lambert(); this.liteMat = new THREE.MeshBasicMaterial({ vertexColors: true }); this.brakeMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
     this.blinkMat = new THREE.MeshBasicMaterial({ color: '#ffa21a', toneMapped: false });
     this.glowMat = new THREE.SpriteMaterial({ map: glowTex(), color: '#ffe6b0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 });
     this.redGlow = new THREE.SpriteMaterial({ map: this.glowMat.map, color: '#ff3420', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.6 });
-    for (const T of Object.values(this.V)) T.blink = [-1, 1].map((q) => merge([box(0.1, 0.12, 0.08, q * T.W * 0.49, 0.78, -T.L / 2 + 0.05, '#fff'), box(0.1, 0.14, 0.08, q * T.W * 0.49, 0.92, T.L / 2 - 0.03, '#fff')]));
     this.pool = {}; this.shown = new Map();
     this.bits(); this.weather();
     this.setBike(this.save.bike);
@@ -74,8 +74,8 @@ class Game {
     this.ringMat = new THREE.MeshBasicMaterial({ map: skyline(), transparent: true, fog: false, depthWrite: false, side: THREE.BackSide }); this.ringMat.map.repeat.x = 1;
     this.ring = new THREE.Mesh(new THREE.CylinderGeometry(900, 900, 200, 48, 1, true), this.ringMat); this.ring.renderOrder = -1; this.scene.add(this.ring);
     this.sea = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600, 60, 60), new THREE.MeshLambertMaterial({ color: '#2a7a94', flatShading: true })); this.sea.geometry.rotateX(-Math.PI / 2); this.scene.add(this.sea);
-    this.clouds = new THREE.Group(); const cm = (this.cloudMat = new THREE.MeshLambertMaterial({ color: '#fff', flatShading: true, fog: false, emissive: '#888' }));
-    for (let i = 0; i < 9; i++) { const g = new THREE.Group(); for (let k = 0; k < 4; k++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(26 + ((i * 7 + k * 13) % 20), 1), cm); m.position.set(k * 34 - 50, ((k * 11) % 9), (k * 17) % 26); m.scale.y = 0.42; g.add(m); } const a = i * 0.7; g.position.set(Math.cos(a) * 760, 230 + (i % 3) * 55, Math.sin(a) * 760); g.rotation.y = -a; this.clouds.add(g); }
+    this.clouds = new THREE.Group(); this.cloudMat = new THREE.SpriteMaterial({ map: glowTex(), color: '#fff', transparent: true, opacity: 0.55, depthWrite: false, fog: false });
+    for (let i = 0; i < 11; i++) { const g = new THREE.Group(); for (let k = 0; k < 9; k++) { const m = new THREE.Sprite(this.cloudMat), w = 70 + ((i * 17 + k * 23) % 60); m.position.set(k * 24 - 96, ((k * 11 + i * 5) % 17) * (k > 1 && k < 7 ? 1.5 : 0.4), 0); m.scale.set(w * 1.5, w * 0.72, 1); g.add(m); } const a = i * 0.57; g.position.set(Math.cos(a) * 800, 215 + (i % 4) * 55, Math.sin(a) * 800); g.rotation.y = -a + Math.PI / 2; this.clouds.add(g); }
     this.scene.add(this.clouds);
   }
   setSky(i, rain) {
@@ -84,7 +84,7 @@ class Game {
     this.scene.fog.color = mix(p.fog); this.scene.fog.near = rain ? 25 : 60; this.scene.fog.far = rain ? 250 : 390;
     this.sun.color = C(p.sun); this.sun.intensity = p.si * (rain ? 0.35 : 1); this.sunV = new THREE.Vector3(...p.sunV).normalize();
     this.hemi.color = mix(p.hs); this.hemi.groundColor = C(p.hg); this.hemi.intensity = p.hi * (rain ? 1.35 : 1) * (1 + p.night * 0.3);
-    this.ringMat.color = mix(p.ring); this.cloudMat.color = mix(p.night > 0.6 ? '#39405f' : i === 2 ? '#ffc7a0' : '#ffffff'); this.cloudMat.emissive = C(p.night > 0.6 ? '#0b0f1e' : '#6a6460');
+    this.ringMat.color = mix(p.ring); this.cloudMat.color = mix(p.night > 0.6 ? '#39405f' : i === 2 ? '#ffc7a0' : '#ffffff'); this.cloudMat.opacity = p.night > 0.6 ? 0.3 : 0.5;
     this.sea.material.color = mix(['#2f86a3', '#3b8494', '#7a5d78', '#2b3157', '#0f1a33'][i]);
     this.night = p.night; const n = Math.max(p.night, rain ? 0.35 : 0);
     this.city.bMat.emissiveIntensity = n * 1.15; this.city.poolMat.opacity = p.night * 0.85; this.city.lampMat.color.setScalar(p.night > 0.3 ? 1.5 : 0.75);
@@ -108,7 +108,7 @@ class Game {
   setBike(kind) {
     if (this.b) this.scene.remove(this.b.root);
     const st = this.save.renk[kind] || BIKES[kind].renk;
-    this.b = bike(kind, RENK[st]); this.scene.add(this.b.root); this.spin = 0;
+    this.b = bike(kind, st === BIKES[kind].renk ? null : RENK[st]); this.scene.add(this.b.root);
   }
   controls() {
     const map = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'horn', ShiftLeft: 'boost', ShiftRight: 'boost' };
@@ -133,9 +133,9 @@ class Game {
 
   menuScene() { // the bike parked by the sea at sunset
     this.state = 'menu'; this.ride = null; this.clearCars();
-    if (!this.menuRt) { this.menuRt = new Route([{ type: 'sahil', len: 700 }], 4); }
+    if (!this.menuRt) { this.menuRt = new Route([{ type: 'sahil', len: 700 }], 4); this.menuRt.bos = 330; }
     this.city.build(this.menuRt); this.rt = this.menuRt; this.setSky(2, false); this.rain.visible = false; this.sound.quiet();
-    this.b.rider.visible = true; this.b.root.visible = true; this.spin = 0;
+    this.b.root.visible = true;
   }
   start(order) {
     const s = this.save;
@@ -149,26 +149,26 @@ class Game {
     if (this.ride.cg) this.parkCG();
     const p = this.ride.p; this.cs = p.s; this.cx = p.x; this.roll = 0; this.fov = 62;
     this.setSky(Math.min(4, s.slot), order.rain); this.rain.visible = !!order.rain;
-    this.b.rider.visible = true; this.count = 3.2; this.state = 'sur'; this.shake = 0; this.endT = 0; this.acc = 0;
+    this.count = 3.2; this.state = 'sur'; this.shake = 0; this.endT = 0; this.acc = 0;
     this.draw(0); this.ui.hud(true);
   }
   parkCG() {
     const c = this.ride.cg, h = this.rt.at(this.rt.half, c.s), g = new THREE.Group(), P = new THREE.Vector3(), hd = this.rt.pos(c.s, h + 1.7, P);
-    this.cgGeo ||= bikeBody('cg', RENK.beyaz);
-    const m = new THREE.Mesh(this.cgGeo, this.carMat); m.rotation.y = 0.5; m.rotation.z = 0.07; m.castShadow = true; g.add(m);
+    this.cgGeo ||= parkedCG(RENK.beyaz);
+    const m = new THREE.Mesh(this.cgGeo, this.oldMat); m.rotation.y = 0.5; m.rotation.z = 0.07; m.castShadow = true; g.add(m);
     const T = new THREE.Mesh(this.city.pr.masa, this.city.pMat); T.position.set(0.9, 0, 2.2); g.add(T);
-    const G = new THREE.Mesh(this.city.pr.insan, this.city.pMat); G.position.set(0.7, 0, 1.1); G.rotation.y = -2; g.add(G);
+    const G = new THREE.Mesh(this.city.kes.insanlar[2], this.city.kMat); G.position.set(0.9, 0, 1.2); G.castShadow = true; g.add(G);
     g.position.copy(P); g.position.y += 0.17; g.rotation.y = hd; this.city.group.add(g); this.city.shared.add(this.cgGeo); this.cgMesh = m;
   }
   clearCars() { for (const m of this.shown.values()) { m.visible = false; (this.pool[m.userData.type] ||= []).push(m); } this.shown.clear(); if (this.rvMesh) this.rvMesh.visible = false; }
   carMesh(type) {
     const f = this.pool[type]?.pop(); if (f) { f.visible = true; return f; }
     const T = this.V[type], g = new THREE.Group(), b = new THREE.Mesh(T.body, this.carMat); b.castShadow = b.receiveShadow = true;
-    const br = new THREE.Mesh(T.brake, this.brakeMat); g.add(b, new THREE.Mesh(T.lights, this.liteMat), br);
+    const br = new THREE.Mesh(T.brake, this.brakeMat); const li = new THREE.Mesh(T.lights, this.liteMat); g.add(b, li, br);
     const bl = T.blink.map((q) => { const m = new THREE.Mesh(q, this.blinkMat); m.visible = false; g.add(m); return m; });
-    const gl = [-1, 1].map((q) => { const s = new THREE.Sprite(this.glowMat); s.position.set(q * T.W * 0.36, 0.74, -T.L / 2 - 0.15); s.scale.setScalar(1.5); g.add(s); return s; });
-    const rg = new THREE.Sprite(this.redGlow); rg.position.set(0, 0.85, T.L / 2 + 0.2); rg.scale.set(2.6, 1, 1); g.add(rg);
-    g.userData = { type, br, bl, gl, rg }; this.scene.add(g); return g;
+    const gl = [-1, 1].map((q) => { const s = new THREE.Sprite(this.glowMat); s.position.set(q * T.W * 0.36, T.lampY, -T.L / 2 - 0.15); s.scale.setScalar(1.5); g.add(s); return s; });
+    const rg = new THREE.Sprite(this.redGlow); rg.position.set(0, T.tailY, T.L / 2 + 0.2); rg.scale.set(2.6, 1, 1); g.add(rg);
+    g.userData = { type, br, bl, gl, rg, li }; this.scene.add(g); return g;
   }
   syncCars() {
     const R = this.ride, rt = this.rt, seen = new Set(), P = new THREE.Vector3(), n = this.night > 0.3 || R.rain;
@@ -179,7 +179,7 @@ class Game {
       const bk0 = 5.6 + Math.max(0, R.p.v) * 0.035; m.visible = !(s + c.L / 2 > R.p.s - bk0 - 0.6 && s - c.L / 2 < R.p.s - 1.2 && Math.abs(x - this.cx * 0.93) < c.W / 2 + 0.5);
       const u = m.userData, bk = c.brake || fixed === 'park'; u.br.visible = !!c.brake; const bl = Math.floor(this.time * 2.6) % 2 === 0;
       u.bl[0].visible = bl && (c.blink < 0 || fixed === 'park'); u.bl[1].visible = bl && (c.blink > 0 || fixed === 'park');
-      const far = Math.abs(s - R.p.s) < 170; u.gl.forEach((q) => (q.visible = n && far)); u.rg.visible = n && far; if (n) u.rg.scale.set(bk ? 3.4 : 2.1, bk ? 1.5 : 0.8, 1);
+      const far = Math.abs(s - R.p.s) < 170; u.li.visible = n; u.gl.forEach((q) => (q.visible = n && far)); u.rg.visible = n && far; if (n) u.rg.scale.set(bk ? 3.4 : 2.1, bk ? 1.5 : 0.8, 1);
     };
     for (const c of R.cars) put(c, c.s, c.x, (c.dir > 0 ? 0 : Math.PI) - (c.yaw || 0), false);
     for (const c of R.statics) if (Math.abs(c.s - R.p.s) < 350) put(c, c.s, c.x, 0, 'park');
@@ -187,7 +187,7 @@ class Game {
     for (const [id, m] of this.shown) if (!seen.has(id)) { m.visible = false; this.shown.delete(id); (this.pool[m.userData.type] ||= []).push(m); }
     const q = R.rv;
     if (q) {
-      if (!this.rvMesh) { const g = new THREE.Group(), b = new THREE.Mesh(bikeBody('pilder', RENK.sari), this.carMat), rd = riderBody(BIKE.pilder, '#1b1c1f', '#17181a', '#f5c211'); b.castShadow = true; const rb = new THREE.Mesh(rd.body, this.carMat), hh = new THREE.Mesh(rd.head, this.carMat); hh.position.set(0, rd.headY, 0.07); rb.castShadow = true; const s = new THREE.Sprite(this.redGlow); s.position.set(0, 0.75, 1.3); s.scale.set(1.2, 0.8, 1); g.add(b, rb, hh, s); this.scene.add(g); this.rvMesh = g; }
+      if (!this.rvMesh) { const g = rakip(), s = new THREE.Sprite(this.redGlow); s.position.set(0, 0.65, 1.15); s.scale.set(1.2, 0.8, 1); g.add(s); this.scene.add(g); this.rvMesh = g; }
       const h = rt.pos(q.s, q.x, P); this.rvMesh.visible = true; this.rvMesh.position.copy(P); this.rvMesh.rotation.order = 'YXZ'; this.rvMesh.rotation.set(rt.slope(q.s), h, -(q.lean || 0));
     } else if (this.rvMesh) this.rvMesh.visible = false;
   }
@@ -227,7 +227,7 @@ class Game {
     const P = new THREE.Vector3(), b = this.b, rt = this.rt, cam = this.cam;
     if (this.state === 'menu' || this.state === 'garaj') {
       const g = this.state === 'garaj', s = 330, h = rt.pos(s, rt.at(rt.half, s) - 1.3, P);
-      b.root.position.copy(P); b.root.position.y += 0.01; b.root.rotation.set(0, h, 0); b.lean.rotation.z = -0.1; b.lean.position.y = 0; b.head.rotation.y = Math.sin(this.time * 0.5) * 0.35; b.rider.visible = !g; b.bag.visible = true;
+      b.root.position.copy(P); b.root.position.y += 0.01; b.root.rotation.set(0, h, 0); b.lean.rotation.z = -0.1; b.lean.position.y = 0; b.head.rotation.y = Math.sin(this.time * 0.5) * 0.35; b.lamp.visible = b.tail.visible = false;
       const a = h + (g ? this.time * 0.35 : 2.55 + Math.sin(this.time * 0.13) * 0.22), d = g ? 3.3 : 4.3, off = innerWidth / innerHeight > 1.1 ? (g ? 0.95 : 1.25) : 0;
       cam.position.set(P.x + Math.sin(a) * d, P.y + (g ? 1.35 : 1.0), P.z + Math.cos(a) * d); cam.fov = 48; cam.updateProjectionMatrix();
       const rx = Math.cos(a), rz = -Math.sin(a); cam.lookAt(P.x + rx * off * (g ? 1 : -1), P.y + 0.85, P.z + rz * off * (g ? 1 : -1)); this.cs = s;
@@ -239,9 +239,8 @@ class Game {
     if (p.down > 0) { const k = clamp((2.1 - p.down) * 4, 0, 1), up = clamp(p.down * 2.4, 0, 1); b.lean.rotation.z = -(this.fallDir || 1) * 1.35 * k * up; b.lean.position.y = 0.18 * k * up; b.root.rotation.y += (this.fallDir || 1) * 0.8 * k * up; }
     else { b.lean.rotation.z = -p.lean; b.lean.position.y = 0; }
     b.root.visible = !(p.inv > 0 && Math.floor(this.time * 12) % 3 === 0);
-    this.spin -= (p.v * dt) / b.r; b.wf.rotation.x = b.wr.rotation.x = this.spin;
     b.rider.position.y = Math.sin(this.time * 34) * 0.004 * (p.kerb ? 6 : 1) * (b.kind === 'cg' ? 3 : 1); b.head.rotation.z = p.lean * 0.5; b.head.rotation.y = -clamp(p.vx * 0.05, -0.4, 0.4); b.bag.rotation.z = Math.sin(this.time * 17) * 0.01 * Math.min(1, p.v / 10);
-    b.tailM.color.set(p.braking ? '#ff2a1a' : '#7a0d0d');
+    b.tail.visible = p.braking || this.head.intensity > 0; b.tail.material.color.setScalar(p.braking ? 1 : 0.55); b.lamp.visible = this.head.intensity > 0;
     // exhaust: the lower the health, the whiter the smoke
     if (dt && !p.down && (this.smokeT = (this.smokeT || 0) - dt) < 0) { const bad = 1 - p.hp / 100; this.smokeT = bad > 0.3 ? 0.06 : 0.22; const c = Math.cos(h), q = Math.sin(h); this.puff(P.x + 0.22 * c + 1.1 * q, P.y + 0.42, P.z - 0.22 * q + 1.1 * c, { v: [q * 0.8, 0.5, c * 0.8], size: 0.16 + bad * 0.3, life: 0.5 + bad * 0.9, op: 0.12 + bad * 0.42, color: '#f0f2f4', grow: 1.6 + bad * 2 }); if (p.boosting) this.puff(P.x + 0.22 * c + 1.1 * q, P.y + 0.42, P.z - 0.22 * q + 1.1 * c, { v: [q * 2, 0.2, c * 2], size: 0.35, life: 0.22, op: 0.9, color: '#ff9a3c', add: 1, grow: 0 }); }
     this.syncCars();
@@ -274,6 +273,6 @@ class Game {
     if (!window.NODRAW) this.r.render(this.scene, cam);
   }
 }
-const go = () => { window.game = new Game(); };
+const go = () => yukle().then(() => { window.game = new Game(); });
 Promise.all(['800 46px "Barlow Condensed"', '700 46px "Barlow Condensed"', '600 20px "Barlow Condensed"'].map((f) => document.fonts.load(f, 'ĞÜŞİÖÇğı'))).then(go, go);
 export { offers, SAATLER, ZONES };

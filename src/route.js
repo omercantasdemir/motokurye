@@ -4,11 +4,11 @@ export const STEP = 2;
 export const LANE = 3.4;
 // half = half width of the asphalt, med = half width of the central reservation (0 = you can cross)
 export const ZONES = {
-  mahalle: { ad: 'Mahalle', lanes: 1, med: 0, park: 2.3, y: 13, hill: 5, curve: 0.0085, v: [26, 38], ref: 10, gap: 46, left: 'apt', right: 'apt' },
-  cadde: { ad: 'Cadde', lanes: 2, med: 0, park: 0.5, y: 10, hill: 3, curve: 0.005, v: [34, 50], ref: 12, gap: 30, left: 'apt', right: 'apt' },
-  sahil: { ad: 'Sahil yolu', lanes: 2, med: 0, park: 0.6, y: 2.4, hill: 0, curve: 0.0045, v: [42, 58], ref: 15, gap: 38, left: 'apt', right: 'deniz' },
-  otoyol: { ad: 'E-5', lanes: 3, med: 1.3, park: 1.2, y: 15, hill: 3, curve: 0.0022, v: [52, 74], ref: 18, gap: 34, left: 'yol', right: 'yol' },
-  kopru: { ad: 'Köprü', lanes: 3, med: 0.6, park: 0.5, y: 27, hill: 0, curve: 0, v: [46, 66], ref: 17, gap: 30, left: 'bos', right: 'bos' },
+  mahalle: { ad: 'Mahalle', lanes: 1, med: 0, park: 2.3, y: 13, hill: 5, curve: 0.0085, v: [22, 33], ref: 9, gap: 46, left: 'apt', right: 'apt' },
+  cadde: { ad: 'Cadde', lanes: 2, med: 0, park: 0.5, y: 10, hill: 3, curve: 0.005, v: [28, 42], ref: 10.2, gap: 30, left: 'apt', right: 'apt' },
+  sahil: { ad: 'Sahil yolu', lanes: 2, med: 0, park: 0.6, y: 2.4, hill: 0, curve: 0.0045, v: [34, 47], ref: 12.5, gap: 38, left: 'apt', right: 'deniz' },
+  otoyol: { ad: 'E-5', lanes: 3, med: 1.3, park: 1.2, y: 15, hill: 3, curve: 0.0022, v: [40, 56], ref: 14, gap: 34, left: 'yol', right: 'yol' },
+  kopru: { ad: 'Köprü', lanes: 3, med: 0.6, park: 0.5, y: 27, hill: 0, curve: 0, v: [38, 52], ref: 13.5, gap: 30, left: 'bos', right: 'bos' },
 };
 const smooth = (arr, win) => {
   const n = arr.length, out = new Float32Array(n), pre = new Float64Array(n + 1);

@@ -15,6 +15,7 @@ Oyun kolu da çalışır.
 ## Kod
 
 - `src/route.js` yol, `src/sim.js` trafik ve kurallar (çizimden bağımsız), `src/city.js` şehir, `src/models.js` motorlar ve araçlar, `src/ui.js` ekranlar, `src/data.js` siparişler, fiyatlar, motorların özellikleri
+- `cizim/` Gemini çizimlerinden modelleri üretir: `kaynak/` çizimler, `araclar.py` trafik, `motorlar.py` motorlar, `sehir.py` binalar, ağaçlar, insanlar (`src/uretilen/` içine yazar)
 - `npm install && npm run build` → `dist/index.html`, tarayıcıda da açılır
 - `npm test` → bot 54 siparişi sürer, sonuçları yazar
 - `kabuk/` → html'i WebView2 ile tek exe yapan küçük Rust kabuğu; `kabuk/yap.sh` Linux'ta derler (mingw-w64, rust-src)

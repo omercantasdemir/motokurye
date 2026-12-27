@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { STEP, LANE } from './route.js';
 import { makeAtlas, asphalt, facadeRect, shopRect, rectUv, WHITE, FACADE, SHOPS, textPlate, glowTex } from './atlas.js';
 import { props } from './models.js';
+import { IMG, tex } from './kaplama.js';
 import { rng, lerp, lambert, box, merge, bar } from './util.js';
 
 const BLOCK = 160;
@@ -19,16 +20,15 @@ function quad(a, b, c, d, uvA, uvB, col = 1) { // a b lower, c d upper (counter-
 }
 // front face on x = 0 looking at -X (the road), body behind it
 function building(i, floors, W, D, shop, r) {
-  const parts = [], fh = 3.05, base = shop >= 0 ? 3.5 : 0.8, H = base + floors * fh, hw = W / 2;
+  const parts = [], fh = 3.05, base = shop >= 0 ? 4 : 0.8, H = base + floors * fh, hw = W / 2;
   const f = facadeRect(i % FACADE);
   if (shop >= 0) {
-    const n = W > 12.5 ? 2 : 1;
+    const n = Math.round(W / 5);
     for (let k = 0; k < n; k++) {
       const z0 = hw - (k * W) / n, z1 = hw - ((k + 1) * W) / n;
       const [a, b] = rectUv(shopRect((shop + k * 5) % SHOPS));
       parts.push(quad([0, 0, z1], [0, 0, z0], [0, base, z0], [0, base, z1], a, b));
     }
-    parts.push(box(1.2, 0.09, W * 0.94, -0.6, base * 0.585, 0, r.pick(['#b8322a', '#2d6a4f', '#e0b13a', '#30507a', '#f0e9da'])));
   } else parts.push(box(0.05, base, W, 0, base / 2, 0, '#8d857a'));
   for (const s of [-1, 1]) parts.push(box(D, base, 0.05, D / 2, base / 2, s * hw, '#a39a8c'));
   parts.push(box(0.05, base, W, D, base / 2, 0, '#a39a8c'));
@@ -36,14 +36,14 @@ function building(i, floors, W, D, shop, r) {
   if (jut) parts.push(box(jut, 0.12, W, -jut / 2, base, 0, '#cbbfae'));
   for (let k = 0; k < floors; k++) {
     const y0 = base + k * fh, y1 = y0 + fh, q = k % 4;
-    const [a, b] = rectUv(f, 0, 1 - (q + 1) / 4, 1, 1 - q / 4), [a2, b2] = rectUv(f, 0, 1 - (q + 1) / 4, 0.75, 1 - q / 4);
-    parts.push(quad([-jut, y0, -hw], [-jut, y0, hw], [-jut, y1, hw], [-jut, y1, -hw], a, b));
-    parts.push(quad([D, y0, hw], [D, y0, -hw], [D, y1, -hw], [D, y1, hw], a, b));
-    parts.push(quad([-jut, y0, hw], [D, y0, hw], [D, y1, hw], [-jut, y1, hw], a2, b2, 0.93));
-    parts.push(quad([D, y0, -hw], [-jut, y0, -hw], [-jut, y1, -hw], [D, y1, -hw], a2, b2, 0.93));
-    if (i % 3 !== 1 && floors < 9) for (const s of [-1, 1]) if (r.chance(0.7)) {
-      const z = s * W * 0.25, c = r.pick(['#f4efe4', '#d8cfc0', '#b9c4c6', '#e8dcc2']);
-      parts.push(box(1.0, 0.12, W * 0.36, -jut - 0.5, y0 + 0.1, z, '#cfc6b6'), box(0.07, 0.8, W * 0.36, -jut - 0.98, y0 + 0.5, z, c));
+    const [a, b] = rectUv(f, 0, 1 - (q + 1) / 4, 1, 1 - q / 4), nw = Math.max(1, Math.round(W / 10.5)), nd = Math.max(1, Math.round(D / 10.5)), L = D + jut;
+    for (let c = 0; c < nw; c++) { // four windows per ten metres of wall
+      const z0 = hw - (c * W) / nw, z1 = hw - ((c + 1) * W) / nw;
+      parts.push(quad([-jut, y0, z1], [-jut, y0, z0], [-jut, y1, z0], [-jut, y1, z1], a, b), quad([D, y0, z0], [D, y0, z1], [D, y1, z1], [D, y1, z0], a, b));
+    }
+    for (let c = 0; c < nd; c++) {
+      const x0 = -jut + (c * L) / nd, x1 = -jut + ((c + 1) * L) / nd;
+      parts.push(quad([x0, y0, hw], [x1, y0, hw], [x1, y1, hw], [x0, y1, hw], a, b, 0.93), quad([x1, y0, -hw], [x0, y0, -hw], [x0, y1, -hw], [x1, y1, -hw], a, b, 0.93));
     }
   }
   const D2 = D + jut, cx = (D - jut) / 2;
@@ -72,9 +72,9 @@ export class City {
     for (let i = 0; i < 16; i++) { const W = r.pick([11, 12, 13.5, 15]), D = r.range(11, 14); this.protos.push({ W, D, g: building(i, r.int(3, 6), W, D, i, r) }); }
     this.towers = [];
     for (let i = 0; i < 5; i++) { const W = r.range(16, 22), D = r.range(14, 18); this.towers.push({ W, D, g: building(i * 2 + 1, r.int(10, 17), W, D, -1, r) }); }
-    this.pr = props();
+    const pr = props(); this.pr = pr.G; this.kes = pr.kes; this.kMat = new THREE.MeshLambertMaterial({ map: tex(IMG.kesme), alphaTest: 0.5 });
     this.group = new THREE.Group();
-    this.shared = new Set([...this.protos.map((p) => p.g), ...this.towers.map((p) => p.g), ...Object.values(this.pr)]);
+    this.shared = new Set([...this.protos.map((p) => p.g), ...this.towers.map((p) => p.g), ...Object.values(this.pr), ...Object.values(this.kes).flat()]);
     this.lampOn = 0;
   }
   clear() {
@@ -238,17 +238,17 @@ export class City {
             if (rt.freeOfLights(cs, 26) && z.b - cs > 30) {
               this.put(this.pr.cami, cs, x, { rot });
               this.put(this.pr.minare, cs - 11, x + sd * 4, {}); if (r.chance(0.5)) this.put(this.pr.minare, cs + 11, x + sd * 4, {});
-              for (const q of [-12, -6, 6, 12]) this.put(this.pr.selvi, cs + q, sd * (h + 4.6), { scale: r.range(0.7, 0.95) });
+              for (const q of [-12, -6, 6, 12]) this.put(this.kes.selvi, cs + q, sd * (h + 4.6), { mat: this.kMat, scale: r.range(0.7, 0.95) });
               s += 32;
             }
             cami = r.int(14, 24);
           }
         } else if (kind === 'yol' && ed > 60) {
-          this.put(this.pr[r.pick(['agac', 'cam', 'agac', 'selvi'])], s, sd * (h + r.range(4.5, 9)), { scale: r.range(0.8, 1.35), rot: r() * 6 });
+          this.put(this.kes[r.pick(['agac', 'cam', 'agac', 'selvi', 'erguvan'])], s, sd * (h + r.range(4.5, 9)), { mat: this.kMat, scale: r.range(0.8, 1.35), rot: r() * 6 });
           if (r.chance(0.4)) this.put(r.pick(r.chance(0.5) ? this.towers : this.protos).g, s, sd * (h + r.range(20, 48)), { mat: this.bMat, rot, color: r.pick(tint), sy: r.range(1, 1.3), y: -0.1 });
           s += r.range(7, 15);
         } else if (kind === 'deniz') {
-          if (r.chance(0.75)) this.put(this.pr[r.pick(['palmiye', 'cam', 'palmiye', 'agac'])], s, sd * (h + 5.4), { scale: r.range(0.8, 1.1), rot: r() * 6 });
+          if (r.chance(0.75)) this.put(this.kes[r.pick(['palmiye', 'cam', 'palmiye', 'erguvan'])], s, sd * (h + 5.4), { mat: this.kMat, scale: r.range(0.8, 1.1), rot: r() * 6 });
           s += r.range(9, 16);
         } else s += 8;
       }
@@ -265,7 +265,6 @@ export class City {
   furniture(rt, r) {
     const G = this.pr, pool = new THREE.PlaneGeometry(13, 13); pool.rotateX(-Math.PI / 2);
     pool.setAttribute('color', new THREE.Float32BufferAttribute(new Array(12).fill(1), 3));
-    const people = ['#c0392b', '#2e86c1', '#e8c547', '#5d6d7e', '#8e5a9b', '#e9e4d8', '#2f7d4f', '#20242b', '#d9793a'];
     let q = 0;
     for (let s = 18; s < rt.length - 20; s += 34, q++) {
       const h = rt.at(rt.half, s), z = rt.zone(s);
@@ -279,13 +278,14 @@ export class City {
     for (let s = 70; s < rt.length - 40; s += r.range(6, 15)) {
       const z = rt.zone(s), t = r(), sd = r.chance(0.55) ? 1 : -1, h = rt.at(rt.half, s), rot = sd > 0 ? 0 : Math.PI;
       if (z.type === 'otoyol' || z.type === 'kopru' || !rt.freeOfLights(s, 9)) continue;
+      if (rt.bos && Math.abs(s - rt.bos) < 14) continue; // the menu camera stands here
       const sea = z.type === 'sahil' && sd > 0;
-      if (t < 0.45) { const n = r.int(1, 3); for (let k = 0; k < n; k++) this.put(G.insan, s + k * 0.7, sd * (h + r.range(1.2, 2.8)), { rot: r() * 6, color: r.pick(people), scale: r.range(0.92, 1.08) }); }
+      if (t < 0.45) { const n = r.int(1, 3); for (let k = 0; k < n; k++) this.put(r.pick(this.kes.insanlar), s + k * 0.9, sd * (h + r.range(1.2, 2.8)), { mat: this.kMat, rot: r.range(-0.45, 0.45), scale: r.range(0.94, 1.05) }); }
       else if (t < 0.53) this.put(G.cop, s, sd * (h + 1), { rot });
       else if (t < 0.62) { this.put(G.masa, s, sd * (h + 2.2), { rot: r() * 3 }); this.put(G.masa, s + 2, sd * (h + 2.3), { rot: r() * 3 }); }
-      else if (t < 0.7) this.put(G.kedi, s, sd * (h + r.range(0.5, 2.6)), { rot: r() * 6, color: r.pick(['#e08a3c', '#3a3a3d', '#efece4', '#8d8a86', '#c9a77a']), cast: false });
+      else if (t < 0.7) { const kd = r.chance(0.65); this.put(kd ? this.kes.kedi : this.kes.kopek, s, sd * (h + r.range(0.6, 2.6)), { mat: this.kMat, rot: r.range(-0.4, 0.4), color: kd ? r.pick(['#ffffff', '#ffffff', '#c9c9cf', '#8b8b92']) : '#ffffff' }); }
       else if (t < 0.75 && z.type !== 'mahalle') this.put(G.durak, s, sd * (h + 1.7), { rot });
-      else if (t < 0.9 && !sea) this.put(G.agac, s, sd * (h + 1.1), { scale: r.range(0.6, 0.85), rot: r() * 6 });
+      else if (t < 0.9 && !sea) this.put(r.chance(0.8) ? this.kes.agac : this.kes.erguvan, s, sd * (h + 1.1), { mat: this.kMat, scale: r.range(0.6, 0.85), rot: r() * 6 });
     }
     // speed bumps
     for (const b of rt.bumps) { const h = rt.at(rt.half, b.s); for (let k = -Math.floor(h); k < h; k++) this.line2 ||= 0, this.put(this.bumpGeo ||= this.share(merge([box(1, 0.1, 0.55, 0.5, 0.05, 0, '#ffffff', [1, 0.5])])), b.s, k, { color: (k & 1) ? '#f2c21a' : '#2a2a2c', cast: false }); }
@@ -336,7 +336,7 @@ export class City {
     this.padMat ||= new THREE.MeshBasicMaterial({ color: '#ffd21f', transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
     const b = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 46, 20, 1, true), this.beamMat); b.position.y = 23;
     const pad = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 14), this.padMat); pad.rotation.x = -Math.PI / 2; pad.position.y = 0.08;
-    const who = new THREE.Mesh(this.pr.insan, new THREE.MeshLambertMaterial({ vertexColors: true, color: '#ffd21f' })); who.userData.own = true; who.position.set(2.7, 0.16, 0);
+    const who = new THREE.Mesh(this.kes.insanlar[rt.seed % 12], this.kMat); who.position.set(2.7, 0.16, 0);
     const sg = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1), new THREE.MeshBasicMaterial({ map: textPlate(['TESLİMAT'], 260, 100, '#ffd21f', '#1c1c1c'), side: THREE.DoubleSide })); sg.userData.own = true; sg.position.set(2.7, 3, 0);
     g.add(b, pad, who, sg); this.group.add(g); this.who = who;
   }

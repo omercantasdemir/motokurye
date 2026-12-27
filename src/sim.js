@@ -18,7 +18,7 @@ export class Ride {
     this.left = this.limit; this.temp = 100; this.whole = 100;
     this.combo = 0; this.comboT = 0; this.best = 0; this.style = 0; this.makas = 0; this.falls = 0; this.fines = 0; this.horn = 0; this.top = 0;
     this.cars = []; this.cross = []; this.ev = []; this.done = null; this.id = 1;
-    this.statics = rt.things.filter((t) => t.kind === 'dortlu').map((t) => ({ ...t, type: this.r.pick(['beyaz', 'gri', 'siyah', 'toros']), id: this.id++ })).map((t) => ({ ...t, L: types[t.type].L, W: types[t.type].W, v: 0 }));
+    this.statics = rt.things.filter((t) => t.kind === 'dortlu').map((t) => ({ ...t, type: this.r.pick(['sedan', 'hatch', 'siyah', 'toros']), id: this.id++ })).map((t) => ({ ...t, L: types[t.type].L, W: types[t.type].W, v: 0 }));
     this.loose = rt.things.filter((t) => t.kind !== 'dortlu').map((t) => ({ ...t }));
     this.bumps = rt.bumps.map((b) => ({ ...b }));
     this.lights = rt.lights.map((l) => ({ ...l, ref: l, next: 0 }));
@@ -78,9 +78,9 @@ export class Ride {
     }
     const wet = this.rain ? 0.62 + this.up.lastik * 0.1 : 1;
     if (inp.boost && p.boost > 0.05 && p.v > 4) { p.boosting = 1; p.boost = Math.max(0, p.boost - dt / 3.2); } else p.boosting = 0;
-    const vm = (VMAX[this.up.motor] / 3.6) * this.b.v * (p.boosting ? 1.24 : 1) * (p.hp < 30 ? 0.86 : 1);
+    const vm = (VMAX[this.up.motor] / 3.6) * this.b.v * (p.boosting ? 1.12 : 1) * (p.hp < 30 ? 0.86 : 1);
     let a = -1.1 - 0.02 * p.v;
-    if (inp.gas) a = this.b.a * (5.4 + this.up.motor * 0.9 + (p.boosting ? 4.5 : 0)) * Math.max(-1, 1 - (p.v / vm) ** 1.7) * Math.min(1, inp.gas);
+    if (inp.gas) a = this.b.a * (3.3 + this.up.motor * 0.45 + (p.boosting ? 2.6 : 0)) * Math.max(-1, 1 - (p.v / vm) ** 1.7) * Math.min(1, inp.gas);
     if (inp.brake) a = p.v > 0.15 ? -(8.4 + this.up.fren * 1.7) * (this.rain ? 0.72 + this.up.lastik * 0.07 : 1) * inp.brake : -1.6;
     a -= 9.8 * Math.sin(rt.slope(p.s)) * 0.3;
     if (!inp.gas && !inp.brake && Math.abs(p.v) < 0.4) { a = 0; p.v = 0; }
@@ -106,11 +106,11 @@ export class Ride {
       if (p.v > 9) p.v = damp(p.v, 9, 2.2, dt);
       if (p.v > 2) this.shake(dt * 3.2, true);
       const m = h + (z.type === 'kopru' ? 0.2 : 1.7);
-      if (Math.abs(p.x) > m) { p.x = Math.sign(p.x) * m; if (Math.abs(p.vx) > 4 && !p.inv) this.fall('duvar', 9); p.vx = 0; }
+      if (Math.abs(p.x) > m) { p.x = Math.sign(p.x) * m; p.vx = 0; }
     }
     if (z.z.med > 0.3 && p.s > z.a + 14 && p.s < z.b - 14) {
       const m = 0.38 + this.w;
-      if (p.x * p.side < m) { p.x = p.side * m; if (p.vx * p.side < -3.4 && p.v > 8 && !p.inv) this.fall('bariyer', 9); else if (p.v > 6) this.emit('surt'); p.vx = 0; p.v *= 1 - dt * 0.6; }
+      if (p.x * p.side < m) { p.x = p.side * m; if (p.v > 6) this.emit('surt'); p.vx = 0; p.v *= 1 - dt * 0.6; }
     } else if (p.x) p.side = Math.sign(p.x);
     if (inp.horn && this.horn <= 0) {
       this.horn = 1.3; this.emit('korna');
@@ -226,7 +226,7 @@ export class Ride {
         if (z && p.v > 6 && !p.down) { this.rv = { s: p.s - 14, v: p.v + 3, x: z.z.med + LANE * 2, z, end: Math.min(z.b - 40, rt.goal - 80), t: 0, lane: 2 }; this.emit('rival'); }
       } else {
         const q = this.rv; q.t += dt;
-        const vm = (VMAX[this.up.motor] / 3.6) * this.b.v, d = q.s - p.s;
+        const vm = Math.min(VMAX[this.up.motor] * this.b.v, 96) / 3.6, d = q.s - p.s;
         const want = vm * (d > 45 ? 0.66 : d > 12 ? 0.86 : d < -40 ? 1.08 : 0.97) + Math.sin(q.t * 0.7) * 1.2;
         q.v = damp(q.v, q.over ? vm * (q.won ? 0.6 : 1.5) : want, 1.1, dt); q.s += q.v * dt;
         if ((q.sw = (q.sw ?? 3) - dt) < 0) { q.sw = this.r.range(2, 5); q.lane = q.lane === 1 ? 2 : 1; }
@@ -242,7 +242,7 @@ export class Ride {
       const st = lightState(l, this.t);
       if (Math.abs(l.s - p.s) < 260 && st === 2 && (l.next -= dt) <= 0) {
         l.next = this.r.range(1.4, 3.4);
-        const c = (this.t + l.t) % CYCLE; if (c > 16 && c < CYCLE - 3.2) { const dir = this.r.chance(0.5) ? 1 : -1, k = this.r.pick(['beyaz', 'gri', 'taksi', 'kirmizi', 'lacivert', 'toros']); this.cross.push({ id: this.id++, type: k, l, dir, x: -dir * 52, s: l.s + dir * 1.7, v: this.r.range(8, 11), L: this.types[k].W, W: this.types[k].L }); }
+        const c = (this.t + l.t) % CYCLE; if (c > 16 && c < CYCLE - 3.2) { const dir = this.r.chance(0.5) ? 1 : -1, k = this.r.pick(['sedan', 'hatch', 'taksi', 'kirmizi', 'lacivert', 'toros']); this.cross.push({ id: this.id++, type: k, l, dir, x: -dir * 52, s: l.s + dir * 1.7, v: this.r.range(8, 11), L: this.types[k].W, W: this.types[k].L }); }
       }
       // ran a red light
       if (!l.done && p.s > l.s - 8 && p.s < l.s + 6) { l.done = 1; if (st === 2 && p.v > 1) { this.fines += 60; this.emit('eds'); } }
