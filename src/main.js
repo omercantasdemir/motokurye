@@ -38,7 +38,7 @@ class Game {
     this.backdrop();
     this.city = new City(); this.scene.add(this.city.group);
     this.V = vehicles();
-    this.carMat = new THREE.MeshLambertMaterial({ map: tex(IMG.arac) }); this.oldMat = lambert(); this.liteMat = new THREE.MeshBasicMaterial({ vertexColors: true }); this.brakeMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+    this.carMat = new THREE.MeshLambertMaterial({ map: tex(IMG.arac) }); this.liteMat = new THREE.MeshBasicMaterial({ vertexColors: true }); this.brakeMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
     this.blinkMat = new THREE.MeshBasicMaterial({ color: '#ffa21a', toneMapped: false });
     this.glowMat = new THREE.SpriteMaterial({ map: glowTex(), color: '#ffe6b0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 });
     this.redGlow = new THREE.SpriteMaterial({ map: this.glowMat.map, color: '#ff3420', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.6 });
@@ -154,8 +154,8 @@ class Game {
   }
   parkCG() {
     const c = this.ride.cg, h = this.rt.at(this.rt.half, c.s), g = new THREE.Group(), P = new THREE.Vector3(), hd = this.rt.pos(c.s, h + 1.7, P);
-    this.cgGeo ||= parkedCG(RENK.beyaz);
-    const m = new THREE.Mesh(this.cgGeo, this.oldMat); m.rotation.y = 0.5; m.rotation.z = 0.07; m.castShadow = true; g.add(m);
+    this.cgGeo ||= parkedCG();
+    const m = new THREE.Mesh(this.cgGeo, (this.cgMat ||= new THREE.MeshLambertMaterial({ map: tex(IMG.motor) }))); m.rotation.y = 0.5; m.rotation.z = 0.07; m.castShadow = true; g.add(m);
     const T = new THREE.Mesh(this.city.pr.masa, this.city.pMat); T.position.set(0.9, 0, 2.2); g.add(T);
     const G = new THREE.Mesh(this.city.kes.insanlar[2], this.city.kMat); G.position.set(0.9, 0, 1.2); G.castShadow = true; g.add(G);
     g.position.copy(P); g.position.y += 0.17; g.rotation.y = hd; this.city.group.add(g); this.city.shared.add(this.cgGeo); this.cgMesh = m;
@@ -227,13 +227,13 @@ class Game {
     const P = new THREE.Vector3(), b = this.b, rt = this.rt, cam = this.cam;
     if (this.state === 'menu' || this.state === 'garaj') {
       const g = this.state === 'garaj', s = 330, h = rt.pos(s, rt.at(rt.half, s) - 1.3, P);
-      b.root.position.copy(P); b.root.position.y += 0.01; b.root.rotation.set(0, h, 0); b.lean.rotation.z = -0.1; b.lean.position.y = 0; b.head.rotation.y = Math.sin(this.time * 0.5) * 0.35; b.lamp.visible = b.tail.visible = false;
+      b.root.position.copy(P); b.root.position.y += 0.01; b.root.rotation.set(0, h, 0); b.lean.rotation.z = -0.1; b.lean.position.y = 0; b.head.rotation.y = Math.sin(this.time * 0.5) * 0.35; b.lamp.visible = b.tail.visible = false; b.bos.visible = g; b.rider.visible = !g;
       const a = h + (g ? this.time * 0.35 : 2.55 + Math.sin(this.time * 0.13) * 0.22), d = g ? 3.3 : 4.3, off = innerWidth / innerHeight > 1.1 ? (g ? 0.95 : 1.25) : 0;
       cam.position.set(P.x + Math.sin(a) * d, P.y + (g ? 1.35 : 1.0), P.z + Math.cos(a) * d); cam.fov = 48; cam.updateProjectionMatrix();
       const rx = Math.cos(a), rz = -Math.sin(a); cam.lookAt(P.x + rx * off * (g ? 1 : -1), P.y + 0.85, P.z + rz * off * (g ? 1 : -1)); this.cs = s;
       this.light(P, dt); return;
     }
-    const R = this.ride, p = R.p, h = rt.pos(p.s, p.x, P), sl = rt.slope(p.s);
+    const R = this.ride, p = R.p, h = rt.pos(p.s, p.x, P), sl = rt.slope(p.s); b.bos.visible = false; b.rider.visible = true;
     // the bike
     b.root.position.copy(P); b.root.position.y += p.y + (p.kerb ? 0.13 : 0); b.root.rotation.order = 'YXZ'; b.root.rotation.set(sl + clamp(p.vy * 0.05, -0.2, 0.25), h - clamp(p.vx * 0.03, -0.22, 0.22), 0);
     if (p.down > 0) { const k = clamp((2.1 - p.down) * 4, 0, 1), up = clamp(p.down * 2.4, 0, 1); b.lean.rotation.z = -(this.fallDir || 1) * 1.35 * k * up; b.lean.position.y = 0.18 * k * up; b.root.rotation.y += (this.fallDir || 1) * 0.8 * k * up; }

@@ -5,7 +5,7 @@ from skimage.measure import marching_cubes
 from scipy.ndimage import gaussian_filter
 import fast_simplification as fs, trimesh
 from gor import *
-def oku(n): return np.asarray(Image.open(f'kaynak/{n}.png').convert('RGB'))
+def oku(n): return np.asarray(Image.open(f'kaynak/{n}.jpg').convert('RGB'))
 def gorunus(n, sec=('yan','on','arka','ust')):
     a=oku(n); h,w=a.shape[:2]; o={}
     c=[(b,m) for b,m in ayir(a, kucuk=h*w*0.004) if b[0]>1 and b[1]>=0 and b[0]+b[2]<w-1 and b[2]*b[3]<h*w*.5]
@@ -14,6 +14,9 @@ def gorunus(n, sec=('yan','on','arka','ust')):
     u=sorted(c[:2],key=lambda q:q[0][0]); v=sorted(c[2:],key=lambda q:q[0][0])
     for k,q in zip(('yan','on','arka','ust'),u+v): o[k]=kirp(a,q[1])
     return o
+def yazi_cevir(G,u0,u1,v0,v1):
+    # sağ yüzde yazı ters okunmasın: o bölgeyi yerinde aynala
+    a,m=G['yan']; h,w=m.shape; b=a.copy(); x0,x1,y0,y1=int(u0*w),int(u1*w),int(v0*h),int(v1*h); b[y0:y1,x0:x1]=a[y0:y1,x0:x1][:,::-1]; G['sag']=(b,m); return G
 def olc(m,w,h): return cv2.resize(m.astype(np.float32),(w,h),interpolation=cv2.INTER_AREA)
 def model(ad, G, L, adet, res=0.028, sig=0.9, ayna=True, kisit=None, sil=None, wx=1.0, halka=None, ara=None, bas=None):
     """G: görünüşler {ad:(rgb,maske)}, L: metre boy. kisit(z,y)->yarı genişlik sınırı (m). sil: yan maskede boşaltılacak kutular (0..1)"""
@@ -56,12 +59,14 @@ def model(ad, G, L, adet, res=0.028, sig=0.9, ayna=True, kisit=None, sil=None, w
     if bas: A[:,1][(c[:,1]>(1-bas)*H)]*=.55       # kask: tepesi üstten, gerisi yandan/arkadan
     hangi=A.argmax(1)
     yuz=np.where(hangi==0,0,np.where(hangi==1,3,np.where(fn[:,2]<0,1,2)))   # 0 yan 1 on 2 arka 3 ust
+    if 'sag' in G: yuz[(yuz==0)&(fn[:,0]>0)]=4
     return dict(ad=ad,dolu=dolu,P=P,F=q,N=N,yuz=yuz,L=L,H=H,W=W,G=G,fn=fn)
 def atlas(ms, en, kat=1.0, pay=8):
     """bütün modellerin görünüşlerini tek kaplamaya dizer, uv yazar"""
     par=[]
     for m in ms:
-        for i,k in enumerate(('yan','on','arka','ust')):
+        for i,k in enumerate(('yan','on','arka','ust','sag')):
+            if k not in m['G']: continue
             a,b=m['G'][k]; kt=m.get('kat',kat); g=doldur(a,b,0); g=cv2.resize(g,None,fx=kt,fy=kt,interpolation=cv2.INTER_CUBIC if kt>1 else cv2.INTER_AREA)
             par.append((m,i,cv2.copyMakeBorder(g,pay,pay,pay,pay,cv2.BORDER_REPLICATE)))
     par.sort(key=lambda q:-q[2].shape[0]); x=y=sh=0; yer={}
@@ -75,10 +80,11 @@ def atlas(ms, en, kat=1.0, pay=8):
     for x,y,g in yer.values(): T[y:y+g.shape[0],x:x+g.shape[1]]=g
     for m in ms:
         P,F=m['P'],m['F']; U=np.zeros((len(F),3,2))
-        for i in range(4):
+        for i in range(5):
+            if (m['ad'],i) not in yer: continue
             s=m['yuz']==i; x,y,g=yer[(m['ad'],i)]; h,w=g.shape[0]-2*pay,g.shape[1]-2*pay; p=P[F[s]]
             uz=p[...,2]/m['L']+.5; uy=1-p[...,1]/m['H']; ux=p[...,0]/m['W']+.5
-            a,b={0:(uz,uy),1:(1-ux,uy),2:(ux,uy),3:(uz,1-ux)}[i]
+            a,b={0:(uz,uy),1:(1-ux,uy),2:(ux,uy),3:(uz,1-ux),4:(uz,uy)}[i]
             U[s,:,0]=(x+pay+np.clip(a,0,1)*w)/en; U[s,:,1]=1-(y+pay+np.clip(b,0,1)*h)/bo
         m['U']=U; m['yer']={i:(yer[(m['ad'],i)][0]+pay,yer[(m['ad'],i)][1]+pay,yer[(m['ad'],i)][2].shape[1]-2*pay,yer[(m['ad'],i)][2].shape[0]-2*pay) for i in range(4)}
     return T

@@ -57,7 +57,7 @@ export function boyali(hex) {
   if (!hex) return IMG.motor;
   const W = IMG.motor.width, H = IMG.motor.height, mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d', { willReadFrequently: true }); };
   const a = mk(), b = mk(); a.drawImage(IMG.motor, 0, 0); b.drawImage(IMG.boya, 0, 0, W, H);
-  const h = H / 2, A = a.getImageData(0, 0, W, h), B = b.getImageData(0, 0, W, h).data, d = A.data, c = new THREE.Color(hex), R = c.r ** (1 / 2.2) * 255, G = c.g ** (1 / 2.2) * 255, Z = c.b ** (1 / 2.2) * 255;
+  const h = Math.min(H, Math.ceil(H * motor.dolu)), A = a.getImageData(0, 0, W, h), B = b.getImageData(0, 0, W, h).data, d = A.data, c = new THREE.Color(hex), R = c.r ** (1 / 2.2) * 255, G = c.g ** (1 / 2.2) * 255, Z = c.b ** (1 / 2.2) * 255;
   for (let i = 0; i < d.length; i += 4) {
     const m = B[i] / 255; if (m < 0.05) continue;
     const l = (d[i] * 0.35 + d[i + 1] * 0.5 + d[i + 2] * 0.15) / 255, t = l < 0.5 ? 0.55 + l * 1.5 : 0.35 + l * 0.75, w = Math.max(0, l - (l < 0.5 ? 0.42 : 0.92)) * 250;

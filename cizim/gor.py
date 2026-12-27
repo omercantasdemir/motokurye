@@ -5,7 +5,7 @@ def mor(a):
 def ayir(img, lim=95, kucuk=250):
     """img: RGB uint8 -> [(x,y,w,h)] nesneler, maske"""
     m = (mor(img) < lim).astype(np.uint8)
-    k = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5,5),np.uint8))
+    q = max(5, img.shape[1]//260) | 1; k = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((q,q),np.uint8))
     n, lab, st, _ = cv2.connectedComponentsWithStats(k, connectivity=8)
     return [(tuple(st[i][:4]), (lab==i)&(m>0)) for i in range(1,n) if st[i][4] > kucuk]
 def kirp(img, m):
