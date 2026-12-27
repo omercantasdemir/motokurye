@@ -1,14 +1,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { STEP, LANE } from './route.js';
-import { makeAtlas, asphalt, facadeRect, shopRect, rectUv, WHITE, FACADE, SHOPS, textPlate, glowTex } from './atlas.js';
+import { makeAtlas, facadeRect, duvarRect, shopRect, rectUv, WHITE, FACADE, SHOPS, textPlate, glowTex } from './atlas.js';
 import { props } from './models.js';
-import { IMG, tex } from './kaplama.js';
+import { IMG, tex, doku } from './kaplama.js';
 import { rng, lerp, lambert, box, merge, bar } from './util.js';
 
 const BLOCK = 160;
 const P = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), E = new THREE.Euler();
 
+function hale() { // the delivery beam: strong at the ground, gone at the top
+  const c = document.createElement('canvas'); c.width = 4; c.height = 128; const g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 0, 128);
+  q.addColorStop(0, 'rgba(255,255,255,0)'); q.addColorStop(0.55, 'rgba(255,255,255,.22)'); q.addColorStop(1, 'rgba(255,255,255,.95)'); g.fillStyle = q; g.fillRect(0, 0, 4, 128); return new THREE.CanvasTexture(c);
+}
 function quad(a, b, c, d, uvA, uvB, col = 1) { // a b lower, c d upper (counter-clockwise from outside)
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3));
@@ -17,6 +21,12 @@ function quad(a, b, c, d, uvA, uvB, col = 1) { // a b lower, c d upper (counter-
   g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(18).fill(col), 3));
   g.userData.keepUv = true;
   return g;
+}
+// a wall a-b (bottom, left to right seen from outside), c-d (top), covered with one of the wall drawings
+function wall(a, b, c, d, i, nu = 1, nv = 1, col = 1) {
+  const R = duvarRect(i), out = [], at = (u, v) => a.map((_, k) => lerp(lerp(a[k], b[k], u), lerp(d[k], c[k], u), v)), [A, B] = rectUv(R);
+  for (let x = 0; x < nu; x++) for (let y = 0; y < nv; y++) out.push(quad(at(x / nu, y / nv), at((x + 1) / nu, y / nv), at((x + 1) / nu, (y + 1) / nv), at(x / nu, (y + 1) / nv), A, B, col));
+  return out;
 }
 // front face on x = 0 looking at -X (the road), body behind it
 function building(i, floors, W, D, shop, r) {
@@ -29,9 +39,9 @@ function building(i, floors, W, D, shop, r) {
       const [a, b] = rectUv(shopRect((shop + k * 5) % SHOPS));
       parts.push(quad([0, 0, z1], [0, 0, z0], [0, base, z0], [0, base, z1], a, b));
     }
-  } else parts.push(box(0.05, base, W, 0, base / 2, 0, '#8d857a'));
-  for (const s of [-1, 1]) parts.push(box(D, base, 0.05, D / 2, base / 2, s * hw, '#a39a8c'));
-  parts.push(box(0.05, base, W, D, base / 2, 0, '#a39a8c'));
+  } else parts.push(...wall([0, 0, -hw], [0, 0, hw], [0, base, hw], [0, base, -hw], 2, Math.round(W / 3)));
+  const wn = shop >= 0 ? 3 : 2, wd = Math.round(D / (shop >= 0 ? 5.5 : 3));
+  parts.push(...wall([0, 0, hw], [D, 0, hw], [D, base, hw], [0, base, hw], wn, wd), ...wall([D, 0, -hw], [0, 0, -hw], [0, base, -hw], [D, base, -hw], wn, wd), ...wall([D, 0, hw], [D, 0, -hw], [D, base, -hw], [D, base, hw], wn, 2));
   const jut = shop >= 0 && i % 2 === 0 ? 0.8 : 0; // the upper floors lean over the street
   if (jut) parts.push(box(jut, 0.12, W, -jut / 2, base, 0, '#cbbfae'));
   for (let k = 0; k < floors; k++) {
@@ -47,7 +57,11 @@ function building(i, floors, W, D, shop, r) {
     }
   }
   const D2 = D + jut, cx = (D - jut) / 2;
-  if (r.chance(0.5) && floors < 9) parts.push(box(D2 + 0.9, 1.9, W + 0.9, cx, H + 0.95, 0, r.pick(['#a94f35', '#9c4530', '#b85c3e']), [0.35, 0.5]));
+  if (r.chance(0.6) && floors < 9) { // hipped tile roof with a little eave
+    const x0 = -jut - 0.5, x1 = D + 0.5, z0 = -hw - 0.5, z1 = hw + 0.5, y = H, t = H + 2.1, xa = lerp(x0, x1, 0.36), xb = lerp(x0, x1, 0.64), za = lerp(z0, z1, 0.3), zb = lerp(z0, z1, 0.7);
+    parts.push(...wall([x0, y, z0], [x0, y, z1], [xa, t, zb], [xa, t, za], 0, 3), ...wall([x1, y, z1], [x1, y, z0], [xb, t, za], [xb, t, zb], 0, 3), ...wall([x0, y, z1], [x1, y, z1], [xb, t, zb], [xa, t, zb], 0, 3), ...wall([x1, y, z0], [x0, y, z0], [xa, t, za], [xb, t, za], 0, 3), ...wall([xa, t, zb], [xb, t, zb], [xb, t, za], [xa, t, za], 0, 1));
+    parts.push(box(x1 - x0, 0.14, z1 - z0, (x0 + x1) / 2, y - 0.05, 0, '#e2d8c6'), box(0.7, 1.7, 0.7, lerp(x0, x1, 0.3), H + 1.6, hw * 0.4, '#b9a48c'));
+  }
   else {
     parts.push(box(D2, 0.12, W, cx, H + 0.05, 0, '#8f8a82'), box(0.18, 0.6, W, -jut + 0.09, H + 0.3, 0, '#d8d0c2'), box(3, 2.2, 3, D * 0.55, H + 1.1, W * 0.15, '#cfc6b6'));
     for (let k = 0; k < 3; k++) { const z = r.range(-hw + 1, hw - 1), x = r.range(1, D - 2); parts.push(bar([x, H, z], [x, H + 1.1, z], 0.05, '#777', 4), box(0.12, 0.75, 0.75, x - 0.15, H + 1.2, z, '#dcdcd8', [1, 0.6])); }
@@ -61,13 +75,16 @@ export class City {
     const r = rng(34);
     const at = makeAtlas();
     this.bMat = lambert({ map: at.map, emissiveMap: at.emissive, emissive: '#ffffff', emissiveIntensity: 0, flatShading: false });
-    this.road = lambert({ map: asphalt(), flatShading: false });
+    this.road = lambert({ map: doku('asfalt'), flatShading: false });
     this.ground = lambert({ side: THREE.DoubleSide });
+    this.tas = lambert({ map: doku('kaldirim'), side: THREE.DoubleSide, flatShading: false });
+    this.cim = lambert({ map: doku('cim'), side: THREE.DoubleSide, flatShading: false });
+    this.yMat = new THREE.MeshLambertMaterial({ map: tex(IMG.yapi), side: THREE.DoubleSide });
     this.pMat = lambert();
     this.mark = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     this.lampMat = new THREE.MeshBasicMaterial({ vertexColors: true });
     this.glow = glowTex();
-    this.poolMat = new THREE.MeshBasicMaterial({ map: this.glow, color: '#ffb765', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: true });
+    this.poolMat = new THREE.MeshBasicMaterial({ map: this.glow, color: new THREE.Color('#ffc27a').multiplyScalar(0.62), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: true });
     this.protos = [];
     for (let i = 0; i < 16; i++) { const W = r.pick([11, 12, 13.5, 15]), D = r.range(11, 14); this.protos.push({ W, D, g: building(i, r.int(3, 6), W, D, i, r) }); }
     this.towers = [];
@@ -99,7 +116,7 @@ export class City {
   build(rt) {
     this.clear();
     this.rt = rt; this.queue = new Map();
-    this.boats = []; this.signals = [];
+    this.boats = []; this.signals = []; this.yuz = [];
     const r = rng(rt.seed + 9);
     this.surfaces(rt);
     this.crossings(rt, r);
@@ -116,14 +133,14 @@ export class City {
     }
     this.queue = null;
   }
-  strip(rt, i0, i1, cols, mat, uvs) { // cols(i) -> [[x, y, colour], ...] same count for every i
+  strip(rt, i0, i1, cols, mat, uvs) { // cols(i) -> [[x, y, colour], ...] same count for every i; uvs = [metres across, metres along] of one tile
     const pos = [], col = [], uv = [], idx = [], c = new THREE.Color(); let n = 0;
     for (let i = i0; i <= i1; i++) {
       const pts = cols(i), h = rt.h[i]; n = pts.length;
       for (const [x, y, cc] of pts) {
         pos.push(rt.x[i] + Math.cos(h) * x, rt.y[i] + y, rt.zc[i] - Math.sin(h) * x);
         c.set(cc); col.push(c.r, c.g, c.b);
-        if (uvs) uv.push(x / 8, (i * STEP) / 8);
+        if (uvs) uv.push(x / uvs[0], (i * STEP) / uvs[1]);
       }
       if (i > i0) for (let k = 0; k < n - 1; k++) { const a = (i - i0 - 1) * n + k, b = a + n; idx.push(a, a + 1, b + 1, a, b + 1, b); }
     }
@@ -137,19 +154,21 @@ export class City {
   }
   surfaces(rt) {
     const N = 50;
-    const verge = { mahalle: '#a7a38f', cadde: '#a39f90', sahil: '#7f9a5c', otoyol: '#7d9159', kopru: '#8b9094' };
-    const walk = { mahalle: '#c3bbad', cadde: '#bdb7ab', sahil: '#d6c9ae', otoyol: '#8f9a72', kopru: '#9aa0a4' };
     const T = (i) => rt.zones[rt.zi[i]].type;
-    for (let i = 0; i < rt.n - 1; i += N) {
-      const e = Math.min(rt.n - 1, i + N);
-      this.strip(rt, i, e, (j) => { const h = rt.half[j]; return [[-h, 0, '#ffffff'], [0, 0.03, '#ffffff'], [h, 0, '#ffffff']]; }, this.road, true);
-      for (const sd of [-1, 1]) this.strip(rt, i, e, (j) => {
-        const h = rt.half[j], ed = sd > 0 ? rt.edgeR[j] : rt.edgeL[j], t = T(j), k = Math.min(ed - 0.2, h + 3.2);
-        const a = [[h, 0, '#d9d4c8'], [h, 0.16, '#d9d4c8'], [k, 0.18, walk[t]], [k + 0.01, 0.1, verge[t]], [ed, 0.1, sd > 0 && t === 'sahil' ? '#cbbd9d' : verge[t]], [ed, -rt.y[j] - 1.5, '#7c776b']];
-        if (t === 'kopru') a[5][1] = -2.2;
-        const out = a.map(([x, y, c]) => [x * sd, y, c]);
-        return sd > 0 ? out : out.reverse();
-      }, this.ground);
+    const yan = { mahalle: ['tas', '#cfc4b0', '#a89f8c'], cadde: ['tas', '#d6d0c4', '#aaa498'], sahil: ['tas', '#e6d6b8', '#ffffff'], otoyol: ['cim', '#e6e6c8', '#e6e8cc'], kopru: ['ground', '#9aa0a4', '#8b9094'] };
+    for (let i = 0; i < rt.n - 1; ) {
+      let e = Math.min(rt.n - 1, i + N); const t = T(i); for (let j = i + 1; j < e; j++) if (T(j) !== t) { e = j; break; } // one kind of pavement per piece
+      const [ym, yw, yv] = yan[t], green = t === 'sahil' || t === 'otoyol';
+      this.strip(rt, i, e, (j) => { const h = rt.half[j]; return [[-h, 0, '#ffffff'], [0, 0.03, '#ffffff'], [h, 0, '#ffffff']]; }, this.road, [6.4, 9.6]);
+      for (const sd of [-1, 1]) {
+        const E = (j) => (sd > 0 ? rt.edgeR[j] : rt.edgeL[j]), K = (j) => Math.min(E(j) - 0.2, rt.half[j] + 3.2), yon = (a) => { const o = a.map(([x, y, c]) => [x * sd, y, c]); return sd > 0 ? o : o.reverse(); }, last = t === 'sahil' && sd > 0;
+        this.strip(rt, i, e, (j) => { const h = rt.half[j]; return yon([[h, 0, '#b9b4a8'], [h, 0.16, '#d9d4c8'], [h + 0.28, 0.17, '#e4dfd3']]); }, this.ground);
+        this.strip(rt, i, e, (j) => yon([[rt.half[j] + 0.28, 0.17, yw], [K(j), 0.18, yw]]), this[ym], ym === 'tas' ? [1.9, 2.85] : ym === 'cim' ? [5, 7.5] : null);
+        const vm = green && !last ? 'cim' : ym; // the sea side of the coast road is paved up to the water
+        this.strip(rt, i, e, (j) => { const k = K(j), w = Math.max(k + 0.05, Math.min(E(j), k + 40)); return yon([[k, 0.18, '#8d887c'], [k + 0.02, 0.1, '#8d887c'], [k + 0.03, 0.1, last ? yw : yv], [w, 0.1, last ? yw : yv], [Math.max(w, E(j)), 0.1, last ? yw : yv]]); }, this[vm], vm === 'tas' ? [1.9, 2.85] : vm === 'cim' ? [5, 7.5] : null);
+        this.strip(rt, i, e, (j) => yon([[E(j), 0.1, '#a79f8e'], [E(j), t === 'kopru' ? -2.2 : -rt.y[j] - 1.5, '#6f6a5e']]), this.ground);
+      }
+      i = e;
     }
     // painted lines
     const parts = [];
@@ -189,7 +208,7 @@ export class City {
       // side street
       const g = new THREE.PlaneGeometry(120, 7.4); g.rotateX(-Math.PI / 2);
       g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(12).fill(1), 3));
-      const a = g.attributes.uv; for (let i = 0; i < 4; i++) a.setXY(i, a.getX(i) * 15, a.getY(i));
+      const a = g.attributes.uv; for (let i = 0; i < 4; i++) a.setXY(i, a.getY(i) * 1.15, a.getX(i) * 12.5);
       for (const sd of [-1, 1]) {
         const m = new THREE.Mesh(g, this.road); const hd = rt.pos(l.s, sd * (h + 59.5), P);
         m.position.copy(P); m.position.y += 0.22; m.rotation.y = hd; m.receiveShadow = true; this.group.add(m);
@@ -234,11 +253,10 @@ export class City {
           }
           s += p.W + (r.chance(0.2) ? r.range(2, 7) : 0.3);
           if (cami-- === 0 && z.type !== 'otoyol') { // a small square with a mosque
-            const x = sd * (h + 16), cs = s + 15;
+            const cs = s + 15;
             if (rt.freeOfLights(cs, 26) && z.b - cs > 30) {
-              this.put(this.pr.cami, cs, x, { rot });
-              this.put(this.pr.minare, cs - 11, x + sd * 4, {}); if (r.chance(0.5)) this.put(this.pr.minare, cs + 11, x + sd * 4, {});
-              for (const q of [-12, -6, 6, 12]) this.put(this.kes.selvi, cs + q, sd * (h + 4.6), { mat: this.kMat, scale: r.range(0.7, 0.95) });
+              this.put(this.pr.cami, cs, sd * (h + 16.5), { rot, mat: this.yMat, scale: 1.08 });
+              for (const q of [-14.5, -12, 12, 14.5]) this.put(this.kes.selvi, cs + q, sd * (h + 5), { mat: this.kMat, scale: r.range(0.7, 0.95) });
               s += 32;
             }
             cami = r.int(14, 24);
@@ -253,17 +271,29 @@ export class City {
         } else s += 8;
       }
     }
+    // the Galata tower looks over the roofs of the old streets
+    for (const z of rt.zones) if (z.type === 'mahalle' || z.type === 'cadde') for (let s = z.a + 330; s < z.b - 60; s += 900) this.dik('galata', s, r.chance(0.5) ? 46 : -46, rt.at(rt.y, s) - 3);
     // sea life
     for (const z of rt.zones) if (z.type === 'sahil' || z.type === 'kopru') {
       for (let s = z.a; s < z.b; s += 170) {
-        const m = new THREE.Mesh(this.pr.vapur, this.pMat), h = rt.pos(s + r.range(0, 90), r.range(110, 230) * (z.type === 'kopru' && r.chance(0.5) ? -1 : 1), P);
-        m.position.set(P.x, 0.2, P.z); m.rotation.y = h + r.range(-0.7, 0.7) + (r.chance(0.5) ? Math.PI : 0); this.group.add(m); this.boats.push(m);
+        // along the shore, or straight under the middle of the bridge: never towards the road
+        const m = new THREE.Mesh(this.pr.vapur, this.yMat), alt = z.type === 'kopru', dir = r.chance(0.5) ? 1 : -1;
+        if (alt && (s < z.a + (z.b - z.a) * 0.3 || s > z.a + (z.b - z.a) * 0.6)) continue;
+        m.userData = { rt, alt, dir, s: s + r.range(0, 90), x: alt ? r.range(-220, 220) : r.range(110, 230), a: z.a, b: z.b }; this.group.add(m); this.boats.push(m); this.sail(m, 0);
       }
-      if (z.type === 'sahil') { const m = new THREE.Mesh(this.pr.kizkulesi, this.pMat); rt.pos((z.a + z.b) / 2, 125, P); m.position.set(P.x, 0, P.z); m.rotation.y = r() * 6; this.group.add(m); }
+      if (z.type === 'sahil') this.dik('kizkulesi', (z.a + z.b) / 2, 125, -1);
     }
   }
+  dik(ad, s, x, y) { // a landmark picture that always turns to the camera
+    const m = new THREE.Mesh(this.kes[ad], this.kMat); this.rt.pos(s, x, P); m.position.set(P.x, y, P.z); this.group.add(m); this.yuz.push(m);
+  }
+  sail(m, d) {
+    const u = m.userData, q = u.dir * d;
+    if (u.alt) { u.x += q; if (Math.abs(u.x) > 260) u.x = -260 * Math.sign(u.x); } else { u.s += q; if (u.s < u.a) u.s = u.b; else if (u.s > u.b) u.s = u.a; }
+    const h = u.rt.pos(u.s, u.x, P); m.position.x = P.x; m.position.z = P.z; m.rotation.y = h + (u.alt ? -Math.PI / 2 : 0) + (u.dir < 0 ? Math.PI : 0);
+  }
   furniture(rt, r) {
-    const G = this.pr, pool = new THREE.PlaneGeometry(13, 13); pool.rotateX(-Math.PI / 2);
+    const G = this.pr, pool = new THREE.PlaneGeometry(22, 26); pool.rotateX(-Math.PI / 2);
     pool.setAttribute('color', new THREE.Float32BufferAttribute(new Array(12).fill(1), 3));
     let q = 0;
     for (let s = 18; s < rt.length - 20; s += 34, q++) {
@@ -281,10 +311,12 @@ export class City {
       if (rt.bos && Math.abs(s - rt.bos) < 14) continue; // the menu camera stands here
       const sea = z.type === 'sahil' && sd > 0;
       if (t < 0.45) { const n = r.int(1, 3); for (let k = 0; k < n; k++) this.put(r.pick(this.kes.insanlar), s + k * 0.9, sd * (h + r.range(1.2, 2.8)), { mat: this.kMat, rot: r.range(-0.45, 0.45), scale: r.range(0.94, 1.05) }); }
-      else if (t < 0.53) this.put(G.cop, s, sd * (h + 1), { rot });
-      else if (t < 0.62) { this.put(G.masa, s, sd * (h + 2.2), { rot: r() * 3 }); this.put(G.masa, s + 2, sd * (h + 2.3), { rot: r() * 3 }); }
+      else if (t < 0.52) this.put(this.kes.cop, s, sd * (h + 1.2), { mat: this.kMat, rot: r.range(-0.4, 0.4) });
+      else if (t < 0.58) for (const q of [0, 2.2]) this.put(this.kes.masa, s + q, sd * (h + 2.2), { mat: this.kMat, rot: r.range(-0.5, 0.5) });
+      else if (t < 0.61) this.put(this.kes.simit, s, sd * (h + 1.7), { mat: this.kMat, rot: r.range(-0.35, 0.35) });
+      else if (t < 0.64) this.put(this.kes.bank, s, sd * (h + 2), { mat: this.kMat, rot: sd * 0.6 });
       else if (t < 0.7) { const kd = r.chance(0.65); this.put(kd ? this.kes.kedi : this.kes.kopek, s, sd * (h + r.range(0.6, 2.6)), { mat: this.kMat, rot: r.range(-0.4, 0.4), color: kd ? r.pick(['#ffffff', '#ffffff', '#c9c9cf', '#8b8b92']) : '#ffffff' }); }
-      else if (t < 0.75 && z.type !== 'mahalle') this.put(G.durak, s, sd * (h + 1.7), { rot });
+      else if (t < 0.75 && z.type !== 'mahalle') { this.put(G.durak, s, sd * (h + 1.7), { rot }); this.put(this.kes.durak, s, sd * (h + 2.3), { mat: this.kMat, rot: Math.PI / 2 }); }
       else if (t < 0.9 && !sea) this.put(r.chance(0.8) ? this.kes.agac : this.kes.erguvan, s, sd * (h + 1.1), { mat: this.kMat, scale: r.range(0.6, 0.85), rot: r() * 6 });
     }
     // speed bumps
@@ -293,7 +325,7 @@ export class City {
     const hole = this.holeGeo ||= this.share(merge([(() => { const g = new THREE.CircleGeometry(1, 9); g.rotateX(-Math.PI / 2); g.translate(0, 0.055, 0); const n = g.attributes.position; for (let i = 1; i < n.count; i++) { const f = 0.8 + 0.35 * Math.abs(Math.sin(i * 2.3)); n.setX(i, n.getX(i) * f); n.setZ(i, n.getZ(i) * f); } n.setXYZ(n.count - 1, n.getX(1), n.getY(1), n.getZ(1)); const c = new Float32Array(n.count * 3); for (let i = 0; i < n.count; i++) c.set(i ? [0.2, 0.19, 0.18] : [0.03, 0.03, 0.035], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g.toNonIndexed(); })()]));
     for (const t of rt.things) {
       if (t.kind === 'cukur') this.put(hole, t.s, t.x, { scale: t.r, cast: false, rot: t.s });
-      if (t.kind === 'koni') this.put(G.koni, t.s, t.x, {});
+      if (t.kind === 'koni') this.put(this.kes.koni, t.s, t.x, { mat: this.kMat });
     }
     // E-5 gantries and footbridges
     const signs = [['KADIKÖY', 'ÜSKÜDAR ↑'], ['ÜMRANİYE ↗', 'ATAŞEHİR ↑'], ['KÖPRÜ ↑', 'BEŞİKTAŞ'], ['HAVALİMANI ↑', 'PENDİK ↗']];
@@ -332,9 +364,9 @@ export class City {
   door(rt) { // where the package goes
     const h = rt.at(rt.half, rt.goal), g = new THREE.Group(), hd = rt.pos(rt.goal, h - 1.6, P);
     g.position.copy(P); g.rotation.y = hd;
-    this.beamMat ||= new THREE.MeshBasicMaterial({ color: '#ffd21f', transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    this.beamMat ||= new THREE.MeshBasicMaterial({ color: '#ffd21f', map: hale(), transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, fog: false });
     this.padMat ||= new THREE.MeshBasicMaterial({ color: '#ffd21f', transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 46, 20, 1, true), this.beamMat); b.position.y = 23;
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 30, 20, 1, true), this.beamMat); b.position.y = 15;
     const pad = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 14), this.padMat); pad.rotation.x = -Math.PI / 2; pad.position.y = 0.08;
     const who = new THREE.Mesh(this.kes.insanlar[rt.seed % 12], this.kMat); who.position.set(2.7, 0.16, 0);
     const sg = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1), new THREE.MeshBasicMaterial({ map: textPlate(['TESLİMAT'], 260, 100, '#ffd21f', '#1c1c1c'), side: THREE.DoubleSide })); sg.userData.own = true; sg.position.set(2.7, 3, 0);

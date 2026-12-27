@@ -67,28 +67,57 @@ def yap(ad,adet=5200,kat=.72,bos=False):
     sap(m)
     if bos: z=m['P'][m['F']].mean(1)[:,2]; m['yuz'][(m['yuz']==2)&(z<.02*L)]=1   # ön yarının arkaya bakan yüzü ön görünüşten
     m['kat']=kat; m['ek']=ek; m['maske']={k:boya(ad0,k,*G[k],cv) for k in G}; m['t']=t; print(ad,len(m['F']),round(m['W'],2),round(m['H'],2)); return m
+def sec(m,Z,L):
+    """yüzleri, onları gerçekten gören görünüşten boya; hiçbiri görmüyorsa koyu"""
+    from surucu import YON,gorunur
+    P=m['P']; F=m['F']; n=np.cross(P[F[:,1]]-P[F[:,0]],P[F[:,2]]-P[F[:,0]]); n/=np.linalg.norm(n,axis=1,keepdims=True)+1e-9; N=m['N'][F].mean(1)*.4+n*.6; c=P[F].mean(1); S=np.zeros((len(F),4))
+    for k in range(4):
+        q=c.copy(); nn=N.copy()
+        if k==0: s=np.where(N[:,0]>0,-1,1); q[:,0]*=s; nn[:,0]*=s
+        S[:,k]=np.clip(nn@YON[k],0,1)*(1.12 if k==0 else 1)*(gorunur(q+.004*YON[k],k,Z[k],.035))
+    y=S.argmax(1); y[S.max(1)<.12]=5; return y
 if __name__=='__main__':
-    A=[yap('duldul'),yap('cg'),yap('pilder'),yap('rakip',4000),*[yap(q,4200,.6,True) for q in ('duldul','cg','pilder')]]
-    T=atlas(A,4096); bo=T.shape[0]; y=max(q[1]+q[3] for m in A for q in m['yer'].values())+10; print(T.shape,'dolu',y); J={}; ky={}; x=0
-    ek=A[0]['ek']; hs=300
-    if y+hs>bo: T=np.concatenate([T,np.full((bo,4096,3),90,np.uint8)]); [m['U'].__setitem__((...,1),1-(1-m['U'][...,1])/2) for m in A]; bo*=2
-    for k,g in ek.items(): # kutunun üç yüzü, kenar taşmasız
-        a=g.astype(int); q=(a[...,0]>170)&(a[...,2]<a[...,0]-25)&(a[...,0]-a[...,1]>10); ys=np.where(q[:,q.shape[1]//4:-q.shape[1]//4].mean(1)>.75)[0]; xs=np.where(q[q.shape[0]//4:-q.shape[0]//4].mean(0)>.75)[0]; g=g[ys[0]+3:ys[-1]-2,xs[0]+4:xs[-1]-3]
-        g=cv2.resize(g,(int(g.shape[1]*1.0),int(g.shape[0]*1.0))); g=cv2.copyMakeBorder(g,8,8,8,8,cv2.BORDER_REPLICATE); h,w=g.shape[:2]; assert h<=hs,(k,h); T[y:y+h,x:x+w]=g; ky[k]=(x+8,y+8,w-16,h-16); x+=w
+    from surucu import *
+    A=[yap(q,6200,.72,True) for q in ('duldul','cg','pilder')]; S={}
     for m in A:
-        t=m['t']; P,F=m['P'],m['F']; c=P[F].mean(1); bz=[(q-.5)*m['L'] for q in t['bas']]; by=(1-t['boyun'])*m['H'] if t['boyun'] else 99
-        bas=(c[:,1]>by)&(c[:,2]>bz[0])&(c[:,2]<bz[1])
-        def par(s): q=dict(m); q['F']=F[s]; q['U']=m['U'][s]; return paket(q)
-        o=dict(g=par(~bas),L=m['L'],H=round(m['H'],3),W=round(m['W'],3))
-        if t['boyun']: o.update(b=par(bas),boy=round(by,3),basz=round((bz[0]+bz[1])/2,3))
-        if t['kutu']: k=t['K']; o['kutu']=dict(z0=(k['u0']-.5)*m['L'],z1=(k['u1']-.5)*m['L'],y0=(1-k['v1'])*m['H'],y1=(1-k['v0'])*m['H'],w=k['gen'])
-        if not m['ad'].endswith('_bos'):
-            o['far']=lamba(m,*{'duldul':(.40,.60,.36,.44)}.get(m['ad'],(.40,.60,.47,.55)),False,.015); o['stop']=lamba(m,*{'duldul':(.40,.60,.66,.725),'cg':(.43,.57,.605,.65)}.get(m['ad'],(.43,.57,.635,.665)),True,.015)
-        J[m['ad']]=o
-    J['kutuUv']={k:[q[0]/4096,1-(q[1]+q[3])/bo,(q[0]+q[2])/4096,1-q[1]/bo] for k,q in ky.items()}
-    MS=np.zeros(T.shape[:2],np.uint8)
+        ad=m['ad'][:-4]; k=m['t']['K']; bx=trimesh.creation.box((k['gen'],(k['v1']-k['v0'])*m['H'],(k['u1']-k['u0'])*m['L'])); bv=np.array(bx.vertices)+[0,(1-(k['v0']+k['v1'])/2)*m['H'],((k['u0']+k['u1'])/2-.5)*m['L']]; m['kutu']=(bv,np.array(bx.faces)); ms=[(m['P'],m['F']),m['kutu']]
+        m['yuz']=sec(m,[zbuf(ms,q) for q in range(4)],m['L']); print(ad,'görünmeyen yüz',(m['yuz']==5).mean().round(2))
+        S[ad]=pisir(ad,gorunus(ad),ms)[0]
+    S['rakip']=pisir('rakip',gorunus('rakip'),[(A[2]['P'],A[2]['F'])])[0]
+    T=atlas(A,4096); y=max(q[1]+q[3] for m in A for q in m['yer'].values())+10; T=T[:y]; ek=A[0]['ek']; x=0; par=[]
+    # alt şerit: kutu yüzleri + koyu nokta + sürücü dokuları
+    for k,g in ek.items():
+        a=g.astype(int); q=(a[...,0]>170)&(a[...,2]<a[...,0]-25)&(a[...,0]-a[...,1]>10); ys=np.where(q[:,q.shape[1]//4:-q.shape[1]//4].mean(1)>.75)[0]; xs=np.where(q[q.shape[0]//4:-q.shape[0]//4].mean(0)>.75)[0]; par.append((('kutu',k),g[ys[0]+3:ys[-1]-2,xs[0]+4:xs[-1]-3]))
+    par.append((('koyu',''),np.full((24,24,3),KOYU,np.uint8)))
+    for ad,o in S.items(): par+=[((ad,i),t) for i,_,_,t in o]
+    par.sort(key=lambda q:-q[1].shape[0]); yer={}; yy=y; sh=0; R=np.full((4096,4096,3),60,np.uint8); R[:y]=T
+    for k,g in par:
+        h,w=g.shape[:2]; w2,h2=w+16,h+16
+        if x+w2>4096: x=0; yy+=sh; sh=0
+        R[yy:yy+h2,x:x+w2]=cv2.copyMakeBorder(g,8,8,8,8,cv2.BORDER_REPLICATE); yer[k]=(x+8,yy+8,w,h); x+=w2; sh=max(sh,h2)
+    son=yy+sh; bo=2048 if son<=2048 else 4096; print('dolu',son,'boy',bo); R=R[:bo]; J={}
+    eski=1; 
+    while eski<y-10: eski*=2
+    for m in A:
+        U=m['U']; U[...,1]=1-(1-U[...,1])*eski/bo; q=yer[('koyu','')]; U[m['yuz']==5]=[(q[0]+q[2]/2)/4096,1-(q[1]+q[3]/2)/bo]; k=m['t']['K']; ad=m['ad'][:-4]
+        o=dict(g=paket(m),L=m['L'],H=round(m['H'],3),W=round(m['W'],3),kutu=dict(z0=(k['u0']-.5)*m['L'],z1=(k['u1']-.5)*m['L'],y0=(1-k['v1'])*m['H'],y1=(1-k['v0'])*m['H'],w=k['gen'])); cv=m['t']['cv']
+        c4=lambda q:(q[0],q[1],cv(q[2]),cv(q[3])); o['far']=lamba(m,*c4({'duldul':(.40,.60,.36,.44)}.get(ad,(.40,.60,.47,.55))),False,.015); o['stop']=lamba(m,*c4({'duldul':(.42,.58,.67,.72),'cg':(.44,.56,.61,.645)}.get(ad,(.44,.56,.64,.66))),True,.015); J[ad]=o
+    J['rakip']={}
+    for ad,o in S.items():
+        def birles(sec_):
+            P,N,U,F=[],[],[],[]; n0=0
+            for i,g,n,t in o:
+                if (i=='kask')!=sec_: continue
+                nu,nv=g.shape[:2]; x,yy,w,h=yer[(ad,i)]; a,b=np.meshgrid(np.arange(nu)/(nu-1),np.arange(nv)/(nv-1),indexing='ij'); P.append(g.reshape(-1,3)); N.append(n.reshape(-1,3)); U.append(np.stack([(x+.5+a.ravel()*(w-1))/4096,1-(yy+.5+b.ravel()*(h-1))/bo],1)); f=ucgen(g)+n0
+                q=np.concatenate(P); nn=np.cross(q[f[:,1]]-q[f[:,0]],q[f[:,2]]-q[f[:,0]]); 
+                if (nn*(q[f].mean(1)-g.mean((0,1)))).sum()<0: f=f[:,::-1]
+                F.append(f); n0+=nu*nv
+            P=np.concatenate(P); F=np.concatenate(F); return paket(dict(P=P,N=np.concatenate(N),U=np.concatenate(U)[F],F=F,L=1,W=1,H=1))
+        k=next(g for i,g,_,_ in o if i=='kask'); J[ad].update(r=birles(False),b=birles(True),boy=round(float(k[...,1].min()),3),basz=round(float(k[...,2].mean()),3))
+    J['kutuUv']={k:[q[0]/4096,1-(q[1]+q[3])/bo,(q[0]+q[2])/4096,1-q[1]/bo] for (a,k),q in yer.items() if a=='kutu'}
+    MS=np.zeros((bo,4096),np.uint8)
     for m in A:
         for i,k in enumerate(('yan','on','arka','ust')): x,yy,w,h=m['yer'][i]; MS[yy:yy+h,x:x+w]=cv2.resize(m['maske'][k],(w,h))
     J['dolu']=y/bo
     Image.fromarray(MS[::4,::4]).save('../src/uretilen/boya.webp',quality=80,method=6)
-    json.dump(J,open('../src/uretilen/motor.json','w')); kaydet(T,'../src/uretilen/motor.webp',88); Image.fromarray(T).resize((1400,1400*bo//4096)).save('/tmp/mot.png'); print(T.shape)
+    json.dump(J,open('../src/uretilen/motor.json','w')); kaydet(R,'../src/uretilen/motor.webp',88); Image.fromarray(R).resize((1400,1400*bo//4096)).save('/tmp/mot.png'); print(R.shape)

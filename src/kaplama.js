@@ -9,6 +9,14 @@ import binaTex from './uretilen/bina.webp';
 import geceTex from './uretilen/gece.webp';
 import kesmeTex from './uretilen/kesme.webp';
 import kesme from './uretilen/kesme.json';
+import isikTex from './uretilen/isik.webp';
+import yapi from './uretilen/yapi.json';
+import yapiTex from './uretilen/yapi.webp';
+import kaldirimTex from './uretilen/kaldirim.webp';
+import asfaltTex from './uretilen/asfalt.webp';
+import cimTex from './uretilen/cim.webp';
+import denizTex from './uretilen/deniz.webp';
+import siluetTex from './uretilen/siluet.webp';
 
 const raw = (s) => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < a.length; i++) a[i] = b.charCodeAt(i); return a.buffer; };
 export function geo(j) {
@@ -19,10 +27,12 @@ export function geo(j) {
 }
 export const tex = (img, o = {}) => { const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; Object.assign(t, o); t.needsUpdate = true; return t; };
 export const IMG = {};
-const SRC = { arac: aracTex, motor: motorTex, boya: boyaTex, bina: binaTex, gece: geceTex, kesme: kesmeTex };
+const SRC = { arac: aracTex, motor: motorTex, boya: boyaTex, bina: binaTex, gece: geceTex, kesme: kesmeTex, isik: isikTex, yapi: yapiTex, kaldirim: kaldirimTex, asfalt: asfaltTex, cim: cimTex, deniz: denizTex, siluet: siluetTex };
 export const yukle = () => Promise.all(Object.entries(SRC).map(([k, u]) => new Promise((ok) => { const i = new Image(); i.onload = () => { IMG[k] = i; ok(); }; i.onerror = ok; i.src = u; })));
 export const ARAC = arac;
 export const MOTOR = motor;
+export const YAPI = yapi;
+export const doku = (ad) => tex(IMG[ad], { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
 // box panels: side panel twice (never mirrored, so the writing stays readable), rear panel, lid
 export function kutuGeo(k) {
   const w = k.w, h = k.y1 - k.y0, d = k.z1 - k.z0, g = new THREE.BoxGeometry(w, h, d), u = g.attributes.uv, U = motor.kutuUv;

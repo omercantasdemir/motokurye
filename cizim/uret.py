@@ -18,7 +18,7 @@ def yazi_cevir(G,u0,u1,v0,v1):
     # sağ yüzde yazı ters okunmasın: o bölgeyi yerinde aynala
     a,m=G['yan']; h,w=m.shape; b=a.copy(); x0,x1,y0,y1=int(u0*w),int(u1*w),int(v0*h),int(v1*h); b[y0:y1,x0:x1]=a[y0:y1,x0:x1][:,::-1]; G['sag']=(b,m); return G
 def olc(m,w,h): return cv2.resize(m.astype(np.float32),(w,h),interpolation=cv2.INTER_AREA)
-def model(ad, G, L, adet, res=0.028, sig=0.9, ayna=True, kisit=None, sil=None, wx=1.0, halka=None, ara=None, bas=None):
+def model(ad, G, L, adet, res=0.028, sig=0.9, ayna=True, kisit=None, sil=None, wx=1.0, halka=None, ara=None, bas=None, aynasiz=0, duzle=0):
     """G: görünüşler {ad:(rgb,maske)}, L: metre boy. kisit(z,y)->yarı genişlik sınırı (m). sil: yan maskede boşaltılacak kutular (0..1)"""
     s,sm=G['yan']; f,fm=G['on']; r,rm=G['arka']; t,tm=G['ust']
     H=L*sm.shape[0]/sm.shape[1]; W=L*tm.shape[0]/tm.shape[1]
@@ -31,12 +31,17 @@ def model(ad, G, L, adet, res=0.028, sig=0.9, ayna=True, kisit=None, sil=None, w
     F1=olc(ic(fm) if ayna else fm,nx,ny)[::-1,::-1].T; F2=olc(ic(rm) if ayna else rm,nx,ny)[::-1].T; F=np.maximum(F1,F2)
     T=olc(ic(tm) if ayna else tm,nz,nx)[::-1].T   # [z,x], üst = sağ = +x
     if ayna: F=np.maximum(F,F[::-1]); T=np.maximum(T,T[:,::-1])
+    if aynasiz:                                   # yan aynalar gövdeyi boydan boya şişirmesin: yalnız kendi yerlerinde kalsın
+        from scipy.ndimage import grey_opening
+        X=np.abs(np.arange(nx)+.5-nx/2)[:,None]; yg=((F>.5)*(X+.5)).max(0); ya=grey_opening(yg,size=max(3,int(aynasiz*ny)),mode='nearest'); ya=np.where(np.arange(ny)<.38*ny,yg+1,ya); Fd=F*np.clip(ya[None]-X+.5,0,1)
+        tg=(T>.5).sum(1)/2.; ta=grey_opening(tg,size=max(3,int(.13*nz)),mode='nearest'); bump=(tg-ta>.025*nx)
     if halka:                                     # tekerlek diskleri dolu
         for (cz,cy,rr) in halka:
             Z,Y=np.mgrid[0:nz,0:ny]; S[((Z+.5)*L/nz-cz)**2+((Y+.5)*H/ny-cy)**2<rr*rr]=1
     if sil:
         for (a,b,c,d) in sil: S[int(a*nz):int(np.ceil(b*nz)),int((1-d)*ny):int(np.ceil((1-c)*ny))]=0
-    V=np.minimum(np.minimum(S[:,:,None],F.T[None,:,:]),T[:,None,:])  # z,y,x
+    FF=np.where(bump[:,None,None],F.T[None],Fd.T[None]) if aynasiz else F.T[None,:,:]
+    V=np.minimum(np.minimum(S[:,:,None],FF),T[:,None,:])  # z,y,x
     if kisit is not None:
         Z,Y,X=np.meshgrid((np.arange(nz)+.5)*L/nz,(np.arange(ny)+.5)*H/ny,np.abs((np.arange(nx)+.5)*W/nx-W/2),indexing='ij')
         V=np.where(X>kisit(Z,Y),0,V)
@@ -57,6 +62,9 @@ def model(ad, G, L, adet, res=0.028, sig=0.9, ayna=True, kisit=None, sil=None, w
     N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-9; fn=N[q].mean(1)*.45+n/(np.linalg.norm(n,axis=1,keepdims=True)+1e-9)*.55
     A=np.abs(fn)*np.array([wx,1.0,1.0]); A[:,1][fn[:,1]<0]*=.05
     if bas: A[:,1][(c[:,1]>(1-bas)*H)]*=.55       # kask: tepesi üstten, gerisi yandan/arkadan
+    if duzle:                                     # komşu yüzler aynı görünüşten boyansın, ada kalmasın
+        ek=trimesh.Trimesh(P,q,process=False).face_adjacency; al=np.linalg.norm(n,axis=1)[:,None]; A=A*al
+        for _ in range(duzle): B=A.copy(); np.add.at(B,ek[:,0],A[ek[:,1]]*.6); np.add.at(B,ek[:,1],A[ek[:,0]]*.6); A=B/(B.sum(1,keepdims=True)+1e-12)*al
     hangi=A.argmax(1)
     yuz=np.where(hangi==0,0,np.where(hangi==1,3,np.where(fn[:,2]<0,1,2)))   # 0 yan 1 on 2 arka 3 ust
     if 'sag' in G: yuz[(yuz==0)&(fn[:,0]>0)]=4
@@ -106,3 +114,20 @@ def lamba(m,u0,u1,v0,v1,arka,it=.02):
             z=(((k.max() if arka else k.min())-3+.5)*L/(nz-6)-L/2) if len(k) else None; o.append([x,y,z])
     zs=[q[2] for q in o if q[2] is not None]; md=float(np.median(zs))
     return [[round(q[0],3),round(q[1],3),round((md if q[2] is None or abs(q[2]-md)>.3 else q[2])+(it if arka else -it),3)] for q in o]
+
+def omuz(G,ic=.70,cat=.10,yan=(.50,.56)):
+    """üstten görünüşün kenar şeridindeki cam ve lambayı gövde boyasıyla kapat"""
+    a,m=G['ust']; s,sm=G['yan']; h,w=m.shape; b=a.copy().astype(np.float32); H2,W2=sm.shape; bant=s[int(yan[0]*H2):int(yan[1]*H2)]
+    renk=np.stack([np.median(bant[:,max(0,int((i-6)/w*W2)):int((i+7)/w*W2)+1].reshape(-1,3),0) for i in range(w)]); renk[:int(.13*w)]=renk[int(.13*w)]; renk[int(.86*w):]=renk[int(.86*w)]; renk=cv2.GaussianBlur(renk[None].astype(np.float32),(0,0),w*.05)[0]
+    dolu=[np.where(m[:,i])[0] for i in range(w)]; yari=np.array([np.ptp(d) if len(d) else 0 for d in dolu]); g=np.median(yari[int(.5*w):int(.9*w)]); y=np.abs(np.arange(h)-h/2)/(g/2); k=np.clip((y-ic)/.06,0,1)[:,None,None]
+    uc=np.abs(np.linspace(-1,1,w))[None]>.74; kir=((b[...,0]>1.45*b[...,1])&(b[...,0]>1.45*b[...,2])&uc).astype(np.uint8); kir=cv2.GaussianBlur(cv2.dilate(kir,np.ones((25,25),np.uint8)).astype(np.float32),(0,0),6)[...,None]; k=np.maximum(k,kir)   # üstten görünen stop lambası
+    b=b*(1-k)+renk[None]*k*1.04; G['ust']=(np.clip(b,0,255).astype(np.uint8),m); return G
+def isik(m,kutular,arka,kirmizi):
+    """lamba maskesi (0..1) o görünüşün kendi pikselinde"""
+    a,mm=m['G']['arka' if arka else 'on']; h,w=mm.shape; M=np.zeros((h,w),np.float32); f=a.astype(np.float32)
+    for u0,u1,v0,v1 in kutular:
+        x0,x1,y0,y1=int((u0-.03)*w),int((u1+.03)*w),int((v0-.05)*h),int((v1+.05)*h); s=f[y0:y1,x0:x1]
+        if kirmizi: q=((s[...,0]>105)&(s[...,1]<s[...,0]*.62)&(s[...,2]<s[...,0]*.62)).astype(np.uint8)
+        else: Y,X=np.mgrid[0:y1-y0,0:x1-x0]; q=((((X/(x1-x0)-.5)/.42)**2+((Y/(y1-y0)-.5)/.36)**2)<1).astype(np.uint8)
+        M[y0:y1,x0:x1]=np.maximum(M[y0:y1,x0:x1],cv2.morphologyEx(cv2.morphologyEx(q,cv2.MORPH_CLOSE,np.ones((9,9),np.uint8)),cv2.MORPH_OPEN,np.ones((5,5),np.uint8)))
+    return cv2.GaussianBlur(M,(0,0),2.2)*mm

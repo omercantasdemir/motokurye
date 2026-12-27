@@ -3,8 +3,8 @@ import { City } from './city.js';
 import { Route, ZONES } from './route.js';
 import { Ride, lightState } from './sim.js';
 import { vehicles, bike, parkedCG, rakip, RENK } from './models.js';
-import { IMG, tex, yukle } from './kaplama.js';
-import { glowTex, skyline } from './atlas.js';
+import { IMG, tex, doku, yukle } from './kaplama.js';
+import { glowTex } from './atlas.js';
 import { clamp, damp, lerp, lambert, merge, box } from './util.js';
 import { Audio } from './audio.js';
 import { UI } from './ui.js';
@@ -13,11 +13,11 @@ import { load, save } from './save.js';
 
 // noon, afternoon, sunset, dusk, night
 const SKY = [
-  { top: '#3d8fd6', bot: '#cfe6f2', fog: '#c9dfe9', sun: '#fff3dc', si: 3.0, sunV: [0.5, 1, 0.35], hs: '#cfe4f5', hg: '#9a8f7c', hi: 1.75, night: 0, ring: '#9db9c6' },
-  { top: '#4a93cf', bot: '#f3e3c0', fog: '#e8dcc0', sun: '#ffe2ab', si: 3.0, sunV: [-0.8, 0.62, 0.3], hs: '#cfdcea', hg: '#a08c70', hi: 1.55, night: 0, ring: '#b7b29d' },
-  { top: '#3c4f8f', bot: '#ff9e5e', fog: '#e9a477', sun: '#ff9b52', si: 3.0, sunV: [-0.75, 0.24, -0.62], hs: '#b9a4c4', hg: '#8a6450', hi: 1.35, night: 0.35, ring: '#a86f6b' },
-  { top: '#131c40', bot: '#6d5a86', fog: '#54507a', sun: '#8f9be0', si: 0.9, sunV: [0.4, 0.7, 0.5], hs: '#6d78b8', hg: '#4b4458', hi: 1.15, night: 0.8, ring: '#38355a' },
-  { top: '#070b1c', bot: '#23304f', fog: '#1c2741', sun: '#9fb4ff', si: 0.65, sunV: [-0.4, 0.9, 0.3], hs: '#4d5f96', hg: '#2b2c3c', hi: 1.05, night: 1, ring: '#121a30' },
+  { top: '#3d8fd6', bot: '#cfe6f2', fog: '#c9dfe9', sun: '#fff3dc', si: 3.0, sunV: [0.5, 1, 0.35], hs: '#cfe4f5', hg: '#9a8f7c', hi: 1.75, night: 0, ring: '#ffffff' },
+  { top: '#4a93cf', bot: '#f3e3c0', fog: '#e8dcc0', sun: '#ffe2ab', si: 3.0, sunV: [-0.8, 0.62, 0.3], hs: '#cfdcea', hg: '#a08c70', hi: 1.55, night: 0, ring: '#fff0d6' },
+  { top: '#3c4f8f', bot: '#ff9e5e', fog: '#e9a477', sun: '#ff9b52', si: 3.0, sunV: [-0.75, 0.24, -0.62], hs: '#b9a4c4', hg: '#8a6450', hi: 1.35, night: 0.35, ring: '#e79f86' },
+  { top: '#131c40', bot: '#6d5a86', fog: '#54507a', sun: '#8f9be0', si: 0.9, sunV: [0.4, 0.7, 0.5], hs: '#6d78b8', hg: '#4b4458', hi: 1.15, night: 0.8, ring: '#4d4b7c' },
+  { top: '#070b1c', bot: '#23304f', fog: '#1c2741', sun: '#9fb4ff', si: 0.65, sunV: [-0.4, 0.9, 0.3], hs: '#6474a6', hg: '#45434e', hi: 1.05, night: 1, ring: '#1c2646' },
 ];
 const C = (h) => new THREE.Color(h);
 
@@ -38,8 +38,8 @@ class Game {
     this.backdrop();
     this.city = new City(); this.scene.add(this.city.group);
     this.V = vehicles();
-    this.carMat = new THREE.MeshLambertMaterial({ map: tex(IMG.arac) }); this.liteMat = new THREE.MeshBasicMaterial({ vertexColors: true }); this.brakeMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
-    this.blinkMat = new THREE.MeshBasicMaterial({ color: '#ffa21a', toneMapped: false });
+    this.carMat = new THREE.MeshLambertMaterial({ map: tex(IMG.arac) }); const isik = tex(IMG.isik, { colorSpace: THREE.NoColorSpace }), lamba = (color, z) => new THREE.MeshBasicMaterial({ color, alphaMap: isik, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -z, polygonOffsetUnits: -z });
+    this.liteMat = lamba('#fff4d2', 2); this.brakeMat = lamba('#ff2413', 2); this.blinkMat = lamba('#ffa21a', 4); this.blinkMat.opacity = 0.85;
     this.glowMat = new THREE.SpriteMaterial({ map: glowTex(), color: '#ffe6b0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8 });
     this.redGlow = new THREE.SpriteMaterial({ map: this.glowMat.map, color: '#ff3420', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.6 });
     this.pool = {}; this.shown = new Map();
@@ -71,9 +71,10 @@ class Game {
         #include <colorspace_fragment>
         }` });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1400, 32, 16), this.skyMat); this.scene.add(this.sky);
-    this.ringMat = new THREE.MeshBasicMaterial({ map: skyline(), transparent: true, fog: false, depthWrite: false, side: THREE.BackSide }); this.ringMat.map.repeat.x = 1;
-    this.ring = new THREE.Mesh(new THREE.CylinderGeometry(900, 900, 200, 48, 1, true), this.ringMat); this.ring.renderOrder = -1; this.scene.add(this.ring);
-    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600, 60, 60), new THREE.MeshLambertMaterial({ color: '#2a7a94', flatShading: true })); this.sea.geometry.rotateX(-Math.PI / 2); this.scene.add(this.sea);
+    this.ringMat = new THREE.MeshBasicMaterial({ map: doku('siluet'), transparent: true, fog: false, depthWrite: false, side: THREE.BackSide }); this.ringMat.map.repeat.x = 6; this.ringMat.map.wrapT = THREE.ClampToEdgeWrapping;
+    this.ring = new THREE.Mesh(new THREE.CylinderGeometry(900, 900, 240, 64, 1, true), this.ringMat); this.ring.renderOrder = -1; this.scene.add(this.ring);
+    const dz = doku('deniz'); dz.repeat.set(65, 65 / 1.5); // one tile is 40 x 60 m; the plane moves in those steps
+    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600), new THREE.MeshLambertMaterial({ map: dz })); this.sea.geometry.rotateX(-Math.PI / 2); this.scene.add(this.sea);
     this.clouds = new THREE.Group(); this.cloudMat = new THREE.SpriteMaterial({ map: glowTex(), color: '#fff', transparent: true, opacity: 0.55, depthWrite: false, fog: false });
     for (let i = 0; i < 11; i++) { const g = new THREE.Group(); for (let k = 0; k < 9; k++) { const m = new THREE.Sprite(this.cloudMat), w = 70 + ((i * 17 + k * 23) % 60); m.position.set(k * 24 - 96, ((k * 11 + i * 5) % 17) * (k > 1 && k < 7 ? 1.5 : 0.4), 0); m.scale.set(w * 1.5, w * 0.72, 1); g.add(m); } const a = i * 0.57; g.position.set(Math.cos(a) * 800, 215 + (i % 4) * 55, Math.sin(a) * 800); g.rotation.y = -a + Math.PI / 2; this.clouds.add(g); }
     this.scene.add(this.clouds);
@@ -83,12 +84,12 @@ class Game {
     this.skyMat.uniforms.a.value = mix(p.top); this.skyMat.uniforms.b.value = mix(p.bot); this.skyMat.uniforms.s.value.set(...p.sunV); this.skyMat.uniforms.sc.value = C(p.sun).multiplyScalar(rain ? 0.05 : p.night > 0.7 ? 0.35 : 1); this.skyMat.uniforms.st.value = rain ? 0 : p.night > 0.7 ? p.night : 0;
     this.scene.fog.color = mix(p.fog); this.scene.fog.near = rain ? 25 : 60; this.scene.fog.far = rain ? 250 : 390;
     this.sun.color = C(p.sun); this.sun.intensity = p.si * (rain ? 0.35 : 1); this.sunV = new THREE.Vector3(...p.sunV).normalize();
-    this.hemi.color = mix(p.hs); this.hemi.groundColor = C(p.hg); this.hemi.intensity = p.hi * (rain ? 1.35 : 1) * (1 + p.night * 0.3);
+    this.hemi.color = mix(p.hs); this.hemi.groundColor = C(p.hg); this.hemi.intensity = p.hi * (rain ? 1.35 : 1) * (1 + p.night * 1.15);
     this.ringMat.color = mix(p.ring); this.cloudMat.color = mix(p.night > 0.6 ? '#39405f' : i === 2 ? '#ffc7a0' : '#ffffff'); this.cloudMat.opacity = p.night > 0.6 ? 0.3 : 0.5;
-    this.sea.material.color = mix(['#2f86a3', '#3b8494', '#7a5d78', '#2b3157', '#0f1a33'][i]);
+    this.sea.material.color = mix(['#ffffff', '#fff1da', '#e8a79a', '#6a6fa8', '#39466f'][i]);
     this.night = p.night; const n = Math.max(p.night, rain ? 0.35 : 0);
     this.city.bMat.emissiveIntensity = n * 1.15; this.city.poolMat.opacity = p.night * 0.85; this.city.lampMat.color.setScalar(p.night > 0.3 ? 1.5 : 0.75);
-    this.city.road.color = C(rain ? '#8d929b' : '#ffffff'); this.liteMat.color.setScalar(n > 0.3 ? 1.4 : 0.85); this.head.intensity = n > 0.3 ? 70 * Math.max(0.5, p.night) : 0;
+    const yer = 1 + p.night * 0.7; this.city.road.color = C(rain ? '#a3a8b2' : '#ffffff').multiplyScalar(yer * 1.12); this.city.tas.color.setScalar(yer); this.city.cim.color.setScalar(yer); this.head.intensity = n > 0.3 ? 48 * Math.max(0.5, p.night) : 0;
   }
   weather() {
     const n = 1100, p = new Float32Array(n * 6); this.drops = new Float32Array(n * 3);
@@ -156,7 +157,7 @@ class Game {
     const c = this.ride.cg, h = this.rt.at(this.rt.half, c.s), g = new THREE.Group(), P = new THREE.Vector3(), hd = this.rt.pos(c.s, h + 1.7, P);
     this.cgGeo ||= parkedCG();
     const m = new THREE.Mesh(this.cgGeo, (this.cgMat ||= new THREE.MeshLambertMaterial({ map: tex(IMG.motor) }))); m.rotation.y = 0.5; m.rotation.z = 0.07; m.castShadow = true; g.add(m);
-    const T = new THREE.Mesh(this.city.pr.masa, this.city.pMat); T.position.set(0.9, 0, 2.2); g.add(T);
+    const T = new THREE.Mesh(this.city.kes.masa, this.city.kMat); T.position.set(0.9, 0, 2.2); g.add(T);
     const G = new THREE.Mesh(this.city.kes.insanlar[2], this.city.kMat); G.position.set(0.9, 0, 1.2); G.castShadow = true; g.add(G);
     g.position.copy(P); g.position.y += 0.17; g.rotation.y = hd; this.city.group.add(g); this.city.shared.add(this.cgGeo); this.cgMesh = m;
   }
@@ -227,13 +228,13 @@ class Game {
     const P = new THREE.Vector3(), b = this.b, rt = this.rt, cam = this.cam;
     if (this.state === 'menu' || this.state === 'garaj') {
       const g = this.state === 'garaj', s = 330, h = rt.pos(s, rt.at(rt.half, s) - 1.3, P);
-      b.root.position.copy(P); b.root.position.y += 0.01; b.root.rotation.set(0, h, 0); b.lean.rotation.z = -0.1; b.lean.position.y = 0; b.head.rotation.y = Math.sin(this.time * 0.5) * 0.35; b.lamp.visible = b.tail.visible = false; b.bos.visible = g; b.rider.visible = !g;
+      b.root.position.copy(P); b.root.position.y += 0.01; b.root.rotation.set(0, h, 0); b.lean.rotation.z = -0.1; b.lean.position.y = 0; b.head.rotation.y = Math.sin(this.time * 0.5) * 0.35; b.lamp.visible = b.tail.visible = false; b.rider.visible = !g;
       const a = h + (g ? this.time * 0.35 : 2.55 + Math.sin(this.time * 0.13) * 0.22), d = g ? 3.3 : 4.3, off = innerWidth / innerHeight > 1.1 ? (g ? 0.95 : 1.25) : 0;
       cam.position.set(P.x + Math.sin(a) * d, P.y + (g ? 1.35 : 1.0), P.z + Math.cos(a) * d); cam.fov = 48; cam.updateProjectionMatrix();
       const rx = Math.cos(a), rz = -Math.sin(a); cam.lookAt(P.x + rx * off * (g ? 1 : -1), P.y + 0.85, P.z + rz * off * (g ? 1 : -1)); this.cs = s;
       this.light(P, dt); return;
     }
-    const R = this.ride, p = R.p, h = rt.pos(p.s, p.x, P), sl = rt.slope(p.s); b.bos.visible = false; b.rider.visible = true;
+    const R = this.ride, p = R.p, h = rt.pos(p.s, p.x, P), sl = rt.slope(p.s); b.rider.visible = true;
     // the bike
     b.root.position.copy(P); b.root.position.y += p.y + (p.kerb ? 0.13 : 0); b.root.rotation.order = 'YXZ'; b.root.rotation.set(sl + clamp(p.vy * 0.05, -0.2, 0.25), h - clamp(p.vx * 0.03, -0.22, 0.22), 0);
     if (p.down > 0) { const k = clamp((2.1 - p.down) * 4, 0, 1), up = clamp(p.down * 2.4, 0, 1); b.lean.rotation.z = -(this.fallDir || 1) * 1.35 * k * up; b.lean.position.y = 0.18 * k * up; b.root.rotation.y += (this.fallDir || 1) * 0.8 * k * up; }
@@ -246,7 +247,7 @@ class Game {
     this.syncCars();
     // cones that were hit fly off by themselves: only the sound tells, the row stays readable
     for (const g of this.city.signals) { const st = lightState(g.l, R.t); if (g.st !== st) { g.st = st; this.city.setSignal(g, st); } }
-    const pulse = 0.5 + 0.5 * Math.sin(this.time * 4); this.city.beamMat.opacity = 0.16 + pulse * 0.16; this.city.padMat.opacity = 0.35 + pulse * 0.3;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 4); this.city.beamMat.opacity = 0.5 + pulse * 0.3; this.city.padMat.opacity = 0.35 + pulse * 0.3;
     // camera
     const k = dt ? 1 : 0, v = Math.max(0, p.v); this.cs = p.s; this.cx = k ? damp(this.cx, p.x, 7, dt) : p.x;
     const back = 5.4 + v * 0.035 - (p.boosting ? 0.4 : 0), A = new THREE.Vector3(), L = new THREE.Vector3();
@@ -261,9 +262,11 @@ class Game {
   light(P, dt) {
     const cam = this.cam;
     this.sun.target.position.copy(P); this.sun.position.copy(P).addScaledVector(this.sunV, 120);
-    this.sky.position.copy(cam.position); this.ring.position.set(cam.position.x, cam.position.y + 62, cam.position.z); this.clouds.position.set(cam.position.x, 0, cam.position.z);
-    this.sea.position.set(Math.round(cam.position.x / 40) * 40, 0, Math.round(cam.position.z / 40) * 40);
-    if (dt) { for (const m of this.city.boats) { m.position.x -= Math.sin(m.rotation.y) * dt * 3; m.position.z -= Math.cos(m.rotation.y) * dt * 3; m.position.y = 0.2 + Math.sin(this.time + m.position.x) * 0.12; } }
+    this.sky.position.copy(cam.position); this.ring.position.set(cam.position.x, 104, cam.position.z); this.clouds.position.set(cam.position.x, 0, cam.position.z);
+    this.sea.position.set(Math.round(cam.position.x / 40) * 40, 0, Math.round(cam.position.z / 60) * 60);
+    this.sea.material.map.offset.set(Math.sin(this.time * 0.13) * 0.05, this.time * 0.008 % 1);
+    for (const m of this.city.yuz) m.rotation.y = Math.atan2(cam.position.x - m.position.x, cam.position.z - m.position.z);
+    if (dt) { for (const m of this.city.boats) { this.city.sail(m, dt * 4); m.position.y = 0.2 + Math.sin(this.time + m.position.x) * 0.12; } }
     for (const s of this.puffs) if (s.visible) { const u = s.userData; u.l -= dt; if (u.l <= 0) { s.visible = false; continue; } u.v.y -= u.g * dt; s.position.addScaledVector(u.v, dt); s.scale.addScalar(u.grow * dt); s.material.opacity = u.op * (u.l / u.m); }
     if (this.rain.visible) {
       const a = this.rain.geometry.attributes.position.array, d = this.drops, v = this.ride ? this.ride.p.v : 0, f = new THREE.Vector3(); cam.getWorldDirection(f);

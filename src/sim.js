@@ -80,7 +80,7 @@ export class Ride {
     if (inp.boost && p.boost > 0.05 && p.v > 4) { p.boosting = 1; p.boost = Math.max(0, p.boost - dt / 3.2); } else p.boosting = 0;
     const vm = (VMAX[this.up.motor] / 3.6) * this.b.v * (p.boosting ? 1.12 : 1) * (p.hp < 30 ? 0.86 : 1);
     let a = -1.1 - 0.02 * p.v;
-    if (inp.gas) a = this.b.a * (3.3 + this.up.motor * 0.45 + (p.boosting ? 2.6 : 0)) * Math.max(-1, 1 - (p.v / vm) ** 1.7) * Math.min(1, inp.gas);
+    if (inp.gas) a = this.b.a * (3.3 + this.up.motor * 0.45 + (p.boosting ? 2.6 : 0)) * Math.max(-1, 1 - (Math.max(0, p.v) / vm) ** 1.7) * Math.min(1, inp.gas);
     if (inp.brake) a = p.v > 0.15 ? -(8.4 + this.up.fren * 1.7) * (this.rain ? 0.72 + this.up.lastik * 0.07 : 1) * inp.brake : -1.6;
     a -= 9.8 * Math.sin(rt.slope(p.s)) * 0.3;
     if (!inp.gas && !inp.brake && Math.abs(p.v) < 0.4) { a = 0; p.v = 0; }
